@@ -1,6 +1,6 @@
 #' Plot helpers for processing experiment analyses.
 #'
-#' Source this file before creating plots. The shared themes keep typography
+#' Source this file before creating plots. The shared theme keeps typography
 #' and facet styling consistent across experiments.
 
 # ---- shared themes ----
@@ -20,16 +20,32 @@ theme_analysis <- function() {
     )
 }
 
-#' Shared theme for processing-model posterior figures.
-theme_posterior <- function() {
-  theme_analysis() +
-    ggplot2::theme(
-      legend.position = "right",
-      strip.background.x = ggplot2::element_rect(fill = "#bababa", color = "grey40"),
-      strip.background.y = ggplot2::element_blank(),
-      strip.text.y.left = ggplot2::element_text(angle = 90),
-      panel.grid = ggplot2::element_blank(),
-      panel.spacing.x = grid::unit(0.8, "lines"),
-      panel.spacing.y = grid::unit(0.7, "lines")
-    )
+# ---- figure layout ----
+
+#' Header for a group of panels in a combined figure.
+#'
+#' Draws a bold, left-aligned label that can be stacked above a row of panels
+#' with patchwork (`plot_header(label) / (p1 + p2)`), so related panels read as
+#' one group. The label is wrapped so patchwork does not align it with the
+#' panels; it starts at the left edge of the group, level with the panel tags.
+#'
+#' @param label Text shown in the header, such as `"Reaction Time"`.
+#' @return A wrapped patchwork element containing only the header text.
+plot_header <- function(label) {
+  header <- ggplot2::ggplot() +
+    ggplot2::annotate(
+      "text",
+      x = 0,
+      y = 0.5,
+      label = label,
+      size = 4.6,
+      fontface = "bold",
+      hjust = 0
+    ) +
+    ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1), expand = FALSE) +
+    ggplot2::theme_void() +
+    # Match the default plot margin so the label is level with the panel tags
+    ggplot2::theme(plot.margin = ggplot2::margin(l = 5.5))
+
+  patchwork::wrap_elements(full = header)
 }

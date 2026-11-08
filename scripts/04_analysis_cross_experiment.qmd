@@ -30,7 +30,7 @@ if (!requireNamespace("pacman", quietly = TRUE)) install.packages("pacman")
 
 # CRAN packages for data analysis and visualization
 pacman::p_load(
-  char = c("tidyverse", "brms", "ggpubr")
+  char = c("tidyverse", "brms", "patchwork")
 )
 
 # GitHub packages for specialized functions
@@ -191,15 +191,16 @@ Plot_memory_Exp3 <- Data_memory_Exp3 %>%
 ### 2.3.4 Combine and save plots
 
 ```{r}
-Plot_memory_performance <- ggarrange(
-  Plot_memory_Exp1, Plot_memory_Exp2, Plot_memory_Exp3,
-  common.legend = TRUE,
-  legend = "right",
-  legend.grob = get_legend(Plot_memory_Exp3),
-  ncol = 3,
-  nrow = 1,
-  widths = c(1.3, 1.3, 2.3)
-)
+# Keep only the Exp3 legend because it lists every condition
+Plot_memory_performance <- (Plot_memory_Exp1 + theme(legend.position = "none")) +
+  (Plot_memory_Exp2 + theme(legend.position = "none")) +
+  Plot_memory_Exp3 +
+  plot_layout(
+    ncol = 3,
+    nrow = 1,
+    widths = c(1.3, 1.3, 2.6),
+    guides = "collect"
+  )
 
 ggsave(
   path = figure_path,
@@ -530,15 +531,16 @@ Plot_CL_Exp3 <- Data_Load_Exp3 %>%
 ### 3.6.4 Combine and save plots
 
 ```{r}
-Plot_cognitive_load <- ggarrange(
-  Plot_CL_Exp1, Plot_CL_Exp2, Plot_CL_Exp3,
-  common.legend = TRUE,
-  legend = "right",
-  legend.grob = get_legend(Plot_CL_Exp3),
-  ncol = 3,
-  nrow = 1,
-  widths = c(1.3, 1.3, 2.3)
-)
+# Keep only the Exp3 legend because it lists every condition
+Plot_cognitive_load <- (Plot_CL_Exp1 + theme(legend.position = "none")) +
+  (Plot_CL_Exp2 + theme(legend.position = "none")) +
+  Plot_CL_Exp3 +
+  plot_layout(
+    ncol = 3,
+    nrow = 1,
+    widths = c(1.3, 1.3, 2.6),
+    guides = "collect"
+  )
 
 ggsave(
   path = figure_path,

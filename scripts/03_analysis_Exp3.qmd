@@ -31,8 +31,7 @@ if (!requireNamespace("pacman", quietly = TRUE)) install.packages("pacman")
 # CRAN packages for data analysis and visualization
 pacman::p_load(
   char = c(
-    "tidyverse", "brms", "ggpubr", "tidybayes", "bayestestR",
-    "ggh4x", "scales", "insight"
+    "tidyverse", "brms", "patchwork", "bayestestR", "insight"
   )
 )
 
@@ -310,158 +309,225 @@ write_rds(Data_Load, str_glue("./data/processed/Data_{task}_load.rds"))
 
 # 3 Data visualization
 
-## 3.1 Processing-task step effects
+## 3.1 Processing-task condition, phase, and step effects
 
-### 3.1.1 Reaction time by step
+Each outcome has two panels. The left panel shows condition and phase effects
+averaged over steps. The right panel shows the cost of adding the memory task
+at each step: Complex-span − Single-task for RT and Single-task − Complex-span
+for accuracy, so positive values indicate a cost in both outcomes. Memory load
+increases from 0 to 3 items across steps, so an increasing cost indicates a
+memory-load effect. Each panel is split by group because the two groups
+completed different conditions.
+
+### 3.1.1 Reaction time by condition and phase
 
 ```{r}
 
-Plot_Processing_Step_RT_NoDist <- Data_Processing %>%
-  filter(group == "noDist", acc == 1, !is.na(RT)) %>%
-  agg_plot(y = RT, within = c(condition, phase, stepID), group = participant) %>%
+Plot_Processing_RT <- Data_Processing %>%
+  filter(acc == 1, !is.na(RT)) %>%
+  agg_plot(
+    y = RT,
+    between = group,
+    within = c(condition, phase),
+    group = participant
+  ) %>%
   mutate(
+    group = label_exp3_group(group),
     phase = label_phase(phase),
     condition = label_condition(condition)
   ) %>%
-  ggplot(aes(x = stepID, y = mean, group = phase, fill = phase)) +
-  geom_line() +
+  ggplot(aes(x = condition, y = mean, group = phase, fill = phase)) +
   geom_errorbar(
     aes(ymin = mean - ci, ymax = mean + ci),
     width = 0.1,
     position = dodge2
   ) +
   geom_point(shape = 23, size = 3, position = dodge2) +
-  facet_grid(~ condition) +
-  ylim(0.75, 2.2) +
+  facet_grid(~ group, scales = "free_x") +
+  ylim(0.75, 2.1) +
   scale_fill_manual(values = c("#FFBE7A", "#8FC0A9")) +
   labs(
     y = "Reaction Time (s)",
-    x = "Step",
+    x = "Condition",
     fill = "Phase",
-    title = "Reaction Time",
+    title = "Condition and Phase",
     tag = "a"
-  )
-
-Plot_Processing_Step_RT_Dist <- Data_Processing %>%
-  filter(group == "Dist", acc == 1, !is.na(RT)) %>%
-  agg_plot(y = RT, within = c(condition, phase, stepID), group = participant) %>%
-  mutate(
-    phase = label_phase(phase),
-    condition = label_condition(condition)
-  ) %>%
-  ggplot(aes(x = stepID, y = mean, group = phase, fill = phase)) +
-  geom_line() +
-  geom_errorbar(
-    aes(ymin = mean - ci, ymax = mean + ci),
-    width = 0.1,
-    position = dodge2
   ) +
-  geom_point(shape = 23, size = 3, position = dodge2) +
-  facet_grid(~ condition) +
-  ylim(0.75, 2.2) +
-  scale_fill_manual(values = c("#FFBE7A", "#8FC0A9")) +
-  labs(
-    y = "Reaction Time (s)",
-    x = "Step",
-    fill = "Phase",
-    title = "Reaction Time",
-    tag = "c"
+  theme(
+    plot.title = element_text(size = 11),
+    legend.position = "inside",
+    legend.position.inside = c(0.98, 0.03),
+    legend.justification = c(1, 0)
   )
 
 ```
 
-### 3.1.2 Accuracy by step
+### 3.1.2 Memory-load effect on reaction time
 
 ```{r}
 
-Plot_Processing_Step_Accuracy_NoDist <- Data_Processing %>%
-  filter(group == "noDist") %>%
-  agg_plot(y = acc, within = c(condition, phase, stepID), group = participant) %>%
-  mutate(
-    phase = label_phase(phase),
-    condition = label_condition(condition)
+# Phase difference (CS - ST) for each participant, condition, and step
+Plot_Processing_RT_Diff <- Data_Processing %>%
+  filter(acc == 1, !is.na(RT)) %>%
+  summarise(RT = mean(RT), .by = c(participant, group, condition, phase, stepID)) %>%
+  pivot_wider(names_from = phase, values_from = RT) %>%
+  mutate(diff = CS - ST) %>%
+  filter(!is.na(diff)) %>%
+  agg_plot(
+    y = diff,
+    between = group,
+    within = c(condition, stepID),
+    group = participant
   ) %>%
-  ggplot(aes(x = stepID, y = mean, group = phase, fill = phase)) +
-  geom_line() +
+  mutate(
+    group = label_exp3_group(group),
+    condition = label_condition(condition),
+    memory_load = stepID - 1
+  ) %>%
+  ggplot(aes(x = memory_load, y = mean, group = condition, fill = condition)) +
+  geom_line(aes(color = condition), linewidth = 0.8, position = dodge2) +
   geom_errorbar(
     aes(ymin = mean - ci, ymax = mean + ci),
     width = 0.1,
     position = dodge2
   ) +
   geom_point(shape = 23, size = 3, position = dodge2) +
-  facet_grid(~ condition) +
-  ylim(0.5, 1.03) +
-  scale_fill_manual(values = c("#FFBE7A", "#8FC0A9")) +
+  facet_grid(~ group) +
+  ylim(0.05, 0.8) +
+  scale_fill_manual(values = c("#FF7F6F", "#2F7FC1", "#21597B", "#FFBE7A", "#FF7F00")) +
+  scale_color_manual(values = c("#FF7F6F", "#2F7FC1", "#21597B", "#FFBE7A", "#FF7F00")) +
+  scale_x_continuous(breaks = 0:3) +
   labs(
-    y = "Proportion Correct",
-    x = "Step",
-    fill = "Phase",
-    title = "Accuracy",
+    y = "Complex-span − Single-task (s)",
+    x = "Memory Load",
+    fill = "Condition",
+    color = "Condition",
+    title = "Memory-Load Effect",
     tag = "b"
+  ) +
+  theme(
+    plot.title = element_text(size = 11)
   )
 
-Plot_Processing_Step_Accuracy_Dist <- Data_Processing %>%
-  filter(group == "Dist") %>%
-  agg_plot(y = acc, within = c(condition, phase, stepID), group = participant) %>%
+```
+
+### 3.1.3 Accuracy by condition and phase
+
+```{r}
+
+Plot_Processing_Accuracy <- Data_Processing %>%
+  agg_plot(
+    y = acc,
+    between = group,
+    within = c(condition, phase),
+    group = participant
+  ) %>%
   mutate(
+    group = label_exp3_group(group),
     phase = label_phase(phase),
     condition = label_condition(condition)
   ) %>%
-  ggplot(aes(x = stepID, y = mean, group = phase, fill = phase)) +
-  geom_line() +
+  ggplot(aes(x = condition, y = mean, group = phase, fill = phase)) +
   geom_errorbar(
     aes(ymin = mean - ci, ymax = mean + ci),
     width = 0.1,
     position = dodge2
   ) +
   geom_point(shape = 23, size = 3, position = dodge2) +
-  facet_grid(~ condition) +
-  ylim(0.5, 1.03) +
+  facet_grid(~ group, scales = "free_x") +
+  ylim(0.6, 1.03) +
   scale_fill_manual(values = c("#FFBE7A", "#8FC0A9")) +
   labs(
     y = "Proportion Correct",
-    x = "Step",
+    x = "Condition",
     fill = "Phase",
-    title = "Accuracy",
-    tag = "d"
+    title = "Condition and Phase",
+    tag = "c"
+  ) +
+  theme(
+    plot.title = element_text(size = 11),
+    legend.position = "inside",
+    legend.position.inside = c(0.02, 0.03),
+    legend.justification = c(0, 0)
   )
 
 ```
 
-### 3.1.3 Combine and save step-effect plots
+### 3.1.4 Memory-load effect on accuracy
+
 ```{r}
 
-Plot_Processing_Step_NoDist <- ggarrange(
-  Plot_Processing_Step_RT_NoDist, Plot_Processing_Step_Accuracy_NoDist,
-  common.legend = TRUE, legend = "right",
-  ncol = 2, nrow = 1, widths = c(1, 1)
-) %>%
-  annotate_figure(
-    top = text_grob("No-Distractor Group", x = 0, hjust = 0)
+# Phase difference (ST - CS) for each participant, condition, and step, so a cost is positive
+Plot_Processing_Accuracy_Diff <- Data_Processing %>%
+  summarise(acc = mean(acc), .by = c(participant, group, condition, phase, stepID)) %>%
+  pivot_wider(names_from = phase, values_from = acc) %>%
+  mutate(diff = ST - CS) %>%
+  filter(!is.na(diff)) %>%
+  agg_plot(
+    y = diff,
+    between = group,
+    within = c(condition, stepID),
+    group = participant
+  ) %>%
+  mutate(
+    group = label_exp3_group(group),
+    condition = label_condition(condition),
+    memory_load = stepID - 1
+  ) %>%
+  ggplot(aes(x = memory_load, y = mean, group = condition, fill = condition)) +
+  geom_line(aes(color = condition), linewidth = 0.8, position = dodge2) +
+  geom_errorbar(
+    aes(ymin = mean - ci, ymax = mean + ci),
+    width = 0.1,
+    position = dodge2
+  ) +
+  geom_point(shape = 23, size = 3, position = dodge2) +
+  facet_grid(~ group) +
+  ylim(-0.1, 0.125) +
+  scale_fill_manual(values = c("#FF7F6F", "#2F7FC1", "#21597B", "#FFBE7A", "#FF7F00")) +
+  scale_color_manual(values = c("#FF7F6F", "#2F7FC1", "#21597B", "#FFBE7A", "#FF7F00")) +
+  scale_x_continuous(breaks = 0:3) +
+  labs(
+    y = "Single-task − Complex-span",
+    x = "Memory Load",
+    fill = "Condition",
+    color = "Condition",
+    title = "Memory-Load Effect",
+    tag = "d"
+  ) +
+  theme(
+    plot.title = element_text(size = 11)
   )
 
-Plot_Processing_Step_Dist <- ggarrange(
-  Plot_Processing_Step_RT_Dist, Plot_Processing_Step_Accuracy_Dist,
-  common.legend = TRUE, legend = "right",
-  ncol = 2, nrow = 1, widths = c(1, 1)
-) %>%
-  annotate_figure(
-    top = text_grob("Distractor Group", x = 0, hjust = 0)
-  )
+```
 
-(Plot_Processing_Step <- ggarrange(
-  Plot_Processing_Step_NoDist, Plot_Processing_Step_Dist,
-  ncol = 1,
-  nrow = 2,
-  heights = c(1, 1)
+### 3.1.5 Combine and save processing plots
+
+```{r}
+
+# Group the condition-and-phase and memory-load panels for each outcome
+Plot_Processing_Group_RT <- plot_header("Reaction Time") /
+  (Plot_Processing_RT + Plot_Processing_RT_Diff +
+    plot_layout(widths = c(1, 1.35))) +
+  plot_layout(heights = c(0.08, 1))
+
+Plot_Processing_Group_Accuracy <- plot_header("Accuracy") /
+  (Plot_Processing_Accuracy + Plot_Processing_Accuracy_Diff +
+    plot_layout(widths = c(1, 1.35))) +
+  plot_layout(heights = c(0.08, 1))
+
+# Stack the outcome groups; wrap_plots() keeps each group nested
+(Plot_Processing_Step <- wrap_plots(
+  Plot_Processing_Group_RT, Plot_Processing_Group_Accuracy,
+  ncol = 1, heights = c(1, 1)
 ))
 
 ggsave(
   path = figure_path,
   filename = str_glue("Plot_{task}_processing_step.png"),
   plot = Plot_Processing_Step,
-  width = 12,
-  height = 8,
+  width = 15,
+  height = 9,
   dpi = 300,
   bg = "white"
 )
@@ -557,11 +623,8 @@ Plot_Similarity_Accuracy <- Data_Processing %>%
     color = "Phase"
   )
 
-(Plot_Similarity <- ggarrange(
-  Plot_Similarity_Accuracy, Plot_Similarity_RT,
-  common.legend = TRUE, legend = "right",
-  ncol = 2, nrow = 1, widths = c(1, 1)
-))
+(Plot_Similarity <- Plot_Similarity_Accuracy + Plot_Similarity_RT +
+  plot_layout(ncol = 2, widths = c(1, 1), guides = "collect"))
 
 ggsave(
   path = figure_path,
@@ -579,7 +642,7 @@ ggsave(
 
 Model-fitting chunks below submit background tasks through `taskr`. Run them
 interactively, wait for each task to finish, and then run the corresponding
-prior, Bayes-factor, and posterior chunks.
+prior and Bayes-factor chunks.
 
 ## 4.1 Processing-task models
 
@@ -801,166 +864,6 @@ BF_Processing_Accuracy
 ```{r}
 BF_Processing <- bind_rows(BF_Processing_RT, BF_Processing_Accuracy)
 write_csv(BF_Processing, str_glue("{stats_path}BF_{task}_processing.csv"))
-```
-
-### 4.1.4 Posterior distributions
-
-#### Load fitted processing models
-
-```{r}
-Model_Processing_RT <- read_rds(
-  str_glue("{model_path}Model_{task}_Processing_RT.rds")
-)
-
-Model_Processing_Accuracy <- read_rds(
-  str_glue("{model_path}Model_{task}_Processing_Correct.rds")
-)
-```
-
-#### Extract fixed-effect posterior draws
-
-```{r}
-processing_component_labels <- c(
-  b0 = "Baseline",
-  bj = "Size Judgment",
-  bt = "Size Transformation",
-  bd = "Distractor Encoding"
-)
-
-processing_effect_labels <- c(
-  Intercept = "Component (Intercept)",
-  phase = "Phase",
-  step = "Step",
-  "phase:step" = "Memory Load (Phase × Step)"
-)
-
-Data_Processing_Posterior <- list(
-  "Reaction Time" = Model_Processing_RT,
-  "Accuracy" = Model_Processing_Accuracy
-) %>%
-  map(
-    ~ tidybayes::gather_draws(
-      .x,
-      `^b_(b0|bj|bt|bd)_.*`,
-      regex = TRUE,
-      draw_indices = ".draw"
-    )
-  ) %>%
-  list_rbind(names_to = "outcome") %>%
-  extract(
-    .variable,
-    into = c("component_code", "effect_code"),
-    regex = "^b_([^_]+)_(.+)$"
-  ) %>%
-  rename(effect_size = .value) %>%
-  mutate(
-    outcome = factor(outcome, levels = c("Reaction Time", "Accuracy")),
-    component = factor(
-      recode(component_code, !!!processing_component_labels),
-      levels = rev(unname(processing_component_labels))
-    ),
-    component_y = as.numeric(component) / 2,
-    effect = factor(
-      recode(effect_code, !!!processing_effect_labels),
-      levels = unname(processing_effect_labels)
-    )
-  ) %>%
-  filter(!(effect == "Component (Intercept)" & component == "Baseline"))
-```
-
-#### Plot and save posterior distributions
-
-```{r}
-processing_component_colors <- c(
-  "Baseline" = "#C7D0D8",
-  "Size Judgment" = "#A9C4E2",
-  "Size Transformation" = "#B9D8C2",
-  "Distractor Encoding" = "#F1C79A"
-)
-
-Plot_Processing_Posterior <- Data_Processing_Posterior %>%
-  ggplot(aes(x = effect_size, y = component_y, fill = component)) +
-  geom_rect(
-    data = Data_Processing_Posterior %>%
-      filter(effect == "Memory Load (Phase × Step)") %>%
-      distinct(outcome, effect),
-    xmin = -Inf,
-    xmax = Inf,
-    ymin = -Inf,
-    ymax = Inf,
-    inherit.aes = FALSE,
-    fill = "#FFFDF7",
-    color = NA
-  ) +
-  geom_vline(xintercept = 0, linetype = "dashed", color = "grey45") +
-  stat_slab(
-    normalize = "groups",
-    scale = 0.72,
-    height = 0.38,
-    alpha = 0.85,
-    slab_color = NA
-  ) +
-  stat_pointinterval(
-    .width = 0.95,
-    point_interval = median_qi,
-    point_color = "grey25",
-    interval_color = "grey55",
-    interval_size_range = c(0.25, 0.55),
-    show.legend = FALSE
-  ) +
-  ggh4x::facet_grid2(
-    outcome ~ effect,
-    scales = "free_x",
-    independent = "x",
-    switch = "y"
-  ) +
-  ggh4x::force_panelsizes(
-    cols = c(1, 1, 0.85, 1.25)
-  ) +
-  ggh4x::facetted_pos_scales(
-    x = list(
-      outcome == "Reaction Time" & effect == "Step" ~ scale_x_continuous(
-        limits = c(-0.05, 0.04),
-        breaks = c(-0.04, -0.02, 0.00, 0.02),
-        labels = scales::number_format(accuracy = 0.01, style_negative = "minus")
-      ),
-      outcome == "Reaction Time" & effect == "Memory Load (Phase × Step)" ~ scale_x_continuous(
-        limits = c(-0.05, 0.05),
-        breaks = c(-0.04, -0.02, 0.00, 0.02, 0.04),
-        labels = scales::number_format(accuracy = 0.01, style_negative = "minus")
-      ),
-      outcome == "Accuracy" & effect == "Memory Load (Phase × Step)" ~ scale_x_continuous(
-        limits = c(-0.60, 0.60),
-        breaks = c(-0.50, -0.25, 0.00, 0.25, 0.50),
-        labels = scales::number_format(accuracy = 0.01, style_negative = "minus")
-      )
-    )
-  ) +
-  scale_fill_manual(
-    values = processing_component_colors,
-    breaks = names(processing_component_colors)
-  ) +
-  scale_y_continuous(
-    breaks = NULL,
-    expand = expansion(mult = 0)
-  ) +
-  coord_cartesian(ylim = c(0.35, 2.45)) +
-  labs(
-    x = "Parameter Estimate",
-    y = NULL,
-    fill = "Component"
-  ) +
-  theme_posterior()
-
-ggsave(
-  path = figure_path,
-  filename = str_glue("Plot_{task}_processing_posterior.png"),
-  plot = Plot_Processing_Posterior,
-  width = 12,
-  height = 6,
-  dpi = 300,
-  bg = "white")
-
 ```
 
 ## 4.2 Memory-task model
