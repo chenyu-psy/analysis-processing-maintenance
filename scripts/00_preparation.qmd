@@ -121,15 +121,19 @@ Data_Exp1b <- Raw_Exp1b %>%
       screenID=="retrieval" ~ correctObject,
       TRUE ~ NA_character_
     ),
+    # The white object in each processing pair is the distractor
     distractor = case_when(
-      screenID=="memory-resp" & correctResp=="left" ~ leftImage,
-      screenID=="memory-resp" & correctResp=="right" ~ rightImage,
+      screenID=="memory-resp" & leftColor=="#FFFFFF" ~ leftImage,
+      screenID=="memory-resp" & rightColor=="#FFFFFF" ~ rightImage,
       TRUE ~ NA_character_
     )
   ) %>% 
   mutate(
+    # Link each tested item to the distractor from the same processing pair
     distractor = case_when(
-      screenID=="retrieval" ~ distractor[target==target][1],
+      screenID=="retrieval" ~ distractor[screenID=="memory-resp"][
+        match(target, target[screenID=="memory-resp"])
+      ],
       TRUE ~ distractor
     ),
     .by = c(participant, blockID, trialID)
@@ -203,15 +207,19 @@ Data_Exp2a <- Raw_Exp2a %>%
       screenID=="retrieval" ~ correctObject,
       TRUE ~ NA_character_
     ),
+    # The white object in each processing pair is the distractor
     distractor = case_when(
-      screenID=="memory-resp" & correctResp=="left" ~ leftImage,
-      screenID=="memory-resp" & correctResp=="right" ~ rightImage,
+      screenID=="memory-resp" & leftColor=="#FFFFFF" ~ leftImage,
+      screenID=="memory-resp" & rightColor=="#FFFFFF" ~ rightImage,
       TRUE ~ NA_character_
     )
   ) %>% 
   mutate(
+    # Link each tested item to the distractor from the same processing pair
     distractor = case_when(
-      screenID=="retrieval" ~ distractor[target==target][1],
+      screenID=="retrieval" ~ distractor[screenID=="memory-resp"][
+        match(target, target[screenID=="memory-resp"])
+      ],
       TRUE ~ distractor
     ),
     .by = c(participant, blockID, trialID)
@@ -276,15 +284,19 @@ Data_Exp2b <- Raw_Exp2b %>%
       screenID=="retrieval" ~ correctObject,
       TRUE ~ NA_character_
     ),
+    # The white object in each processing pair is the distractor
     distractor = case_when(
-      screenID=="memory-resp" & correctResp=="left" ~ leftImage,
-      screenID=="memory-resp" & correctResp=="right" ~ rightImage,
+      screenID=="memory-resp" & leftColor=="#FFFFFF" ~ leftImage,
+      screenID=="memory-resp" & rightColor=="#FFFFFF" ~ rightImage,
       TRUE ~ NA_character_
     )
   ) %>% 
   mutate(
+    # Link each tested item to the distractor from the same processing pair
     distractor = case_when(
-      screenID=="retrieval" ~ distractor[target==target][1],
+      screenID=="retrieval" ~ distractor[screenID=="memory-resp"][
+        match(target, target[screenID=="memory-resp"])
+      ],
       TRUE ~ distractor
     ),
     .by = c(participant, blockID, trialID)
@@ -349,15 +361,19 @@ Data_Exp2c <- Raw_Exp2c %>%
       screenID=="retrieval" ~ correctObject,
       TRUE ~ NA_character_
     ),
+    # The white object in each processing pair is the distractor
     distractor = case_when(
-      screenID=="memory-resp" & correctResp=="left" ~ leftImage,
-      screenID=="memory-resp" & correctResp=="right" ~ rightImage,
+      screenID=="memory-resp" & leftColor=="#FFFFFF" ~ leftImage,
+      screenID=="memory-resp" & rightColor=="#FFFFFF" ~ rightImage,
       TRUE ~ NA_character_
     )
   ) %>% 
   mutate(
+    # Link each tested item to the distractor from the same processing pair
     distractor = case_when(
-      screenID=="retrieval" ~ distractor[target==target][1],
+      screenID=="retrieval" ~ distractor[screenID=="memory-resp"][
+        match(target, target[screenID=="memory-resp"])
+      ],
       TRUE ~ distractor
     ),
     .by = c(participant, blockID, trialID)
@@ -422,15 +438,19 @@ Data_Exp2d <- Raw_Exp2d %>%
       screenID=="retrieval" ~ correctObject,
       TRUE ~ NA_character_
     ),
+    # The white object in each processing pair is the distractor
     distractor = case_when(
-      screenID=="memory-resp" & correctResp=="left" ~ leftImage,
-      screenID=="memory-resp" & correctResp=="right" ~ rightImage,
+      screenID=="memory-resp" & leftColor=="#FFFFFF" ~ leftImage,
+      screenID=="memory-resp" & rightColor=="#FFFFFF" ~ rightImage,
       TRUE ~ NA_character_
     )
   ) %>% 
   mutate(
+    # Link each tested item to the distractor from the same processing pair
     distractor = case_when(
-      screenID=="retrieval" ~ distractor[target==target][1],
+      screenID=="retrieval" ~ distractor[screenID=="memory-resp"][
+        match(target, target[screenID=="memory-resp"])
+      ],
       TRUE ~ distractor
     ),
     .by = c(participant, blockID, trialID)
@@ -514,15 +534,19 @@ Data_Exp3 <- Raw_Exp3 %>%
       screenID=="retrieval" ~ correctObject,
       TRUE ~ NA_character_
     ),
+    # The white object in each processing pair is the distractor
     distractor = case_when(
-      screenID=="memory-resp" & correctResp=="left" ~ leftImage,
-      screenID=="memory-resp" & correctResp=="right" ~ rightImage,
+      screenID=="memory-resp" & leftColor=="#FFFFFF" ~ leftImage,
+      screenID=="memory-resp" & rightColor=="#FFFFFF" ~ rightImage,
       TRUE ~ NA_character_
     )
   ) %>% 
   mutate(
+    # Link each tested item to the distractor from the same processing pair
     distractor = case_when(
-      screenID=="retrieval" ~ distractor[target==target][1],
+      screenID=="retrieval" ~ distractor[screenID=="memory-resp"][
+        match(target, target[screenID=="memory-resp"])
+      ],
       TRUE ~ distractor
     ),
     .by = c(participant, blockID, trialID)

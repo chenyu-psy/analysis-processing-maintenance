@@ -95,7 +95,8 @@ filter_low_perf <- function(
 #'
 #' @param data A data frame with one row per retrieval response option.
 #' @param target_col Name of the target column as a string.
-#' @param distractor_col Name of the distractor column as a string.
+#' @param distractor_col Name of the distractor column as a string. Each row
+#'   should hold the distractor shown in the same processing pair as its target.
 #' @param response_col Name of the response column as a string.
 #' @param null_response Response value that means no response was given. The
 #'   default is `"NULL"`, matching the exported experiment data.
@@ -103,7 +104,10 @@ filter_low_perf <- function(
 #'   targets and distractors are searched within each `.by` group.
 #' @return The original data frame with six added response-scoring columns:
 #'   `Correct`, `Other`, `Dist`, `OtherDist`, `NPL`, and `NoRes`.
-#' @details This helper only scores response type. Keep retrieval filtering,
+#' @details `Dist` is the distractor paired with the tested item, and
+#'   `OtherDist` is any other distractor from the same trial. `NPL` counts
+#'   not-presented lures, so the five response types and `NoRes` sum to 1.
+#'   This helper only scores response type. Keep retrieval filtering,
 #'   joins with processing-task data, trial ordering, and file output visible in
 #'   the analysis scripts.
 #' @examples
@@ -133,7 +137,11 @@ score_retrieval_response <- function(
       NoRes = ifelse(.score_response == null_response, 1, 0)
     ) |>
     dplyr::mutate(
-      Dist = ifelse(.score_response == .score_distractor, 1, 0),
+      Dist = ifelse(
+        !is.na(.score_distractor) & .score_response == .score_distractor,
+        1,
+        0
+      ),
       OtherDist = ifelse(
         Dist == 0 & .score_response %in% .score_distractor,
         1,
@@ -143,7 +151,7 @@ score_retrieval_response <- function(
     ) |>
     dplyr::mutate(
       Other = ifelse(Correct == 0 & .score_response %in% .score_target, 1, 0),
-      NPL = 1 - Correct - Other - NoRes,
+      NPL = 1 - Correct - Other - Dist - OtherDist - NoRes,
       .by = dplyr::all_of(.by)
     ) |>
     dplyr::select(-.score_target, -.score_distractor, -.score_response)
