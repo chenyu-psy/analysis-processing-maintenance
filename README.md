@@ -21,9 +21,9 @@ The processed datasets are included in the repository, so the analyses can be ru
 
 1. Open `2025-processing.Rproj` in RStudio so relative paths resolve from the project root.
 2. Run any of the three experiment scripts—`scripts/01_analysis_Exp1.qmd`, `scripts/02_analysis_Exp2.qmd`, or `scripts/03_analysis_Exp3.qmd`—interactively. They are independent and can be run in any order.
-3. Run `scripts/04_analysis_cross_experiment.qmd` for the cross-experiment analyses. This script uses the processed memory and cognitive-load data from Experiments 1–3, which are already included in `data/processed/`.
+3. Run `scripts/04_analysis_CL.qmd` for the analyses across experiments: memory performance and the cognitive-load (CL) model. This script uses the processed memory and cognitive-load data from Experiments 1–3, which are already included in `data/processed/`.
 
-Rerun an experiment script before the cross-experiment analysis only when you want to regenerate its processed data from `data/source/`.
+Rerun an experiment script before `04_analysis_CL.qmd` only when you want to regenerate its processed data from `data/source/`.
 
 ### Model fitting and CPU settings
 
@@ -44,7 +44,7 @@ The scripts use compact codes that correspond to the manuscript terminology:
 ## Project contents
 
 - `scripts/01_analysis_Exp1.qmd` to `scripts/03_analysis_Exp3.qmd`: preprocess and analyze the three experiments independently.
-- `scripts/04_analysis_cross_experiment.qmd`: compares memory performance and cognitive load across experiments.
+- `scripts/04_analysis_CL.qmd`: compares memory performance and cognitive load (CL) across experiments.
 - `data/source/` and `data/processed/`: source and analysis-ready datasets described above.
 - `helpers/`: shared preprocessing, labeling, modeling, and plotting functions.
 - `results/models/`: fitted Bayesian models, created automatically when the analyses are run.
