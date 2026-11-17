@@ -22,8 +22,10 @@ The processed datasets are included in the repository, so the analyses can be ru
 1. Open `2025-processing.Rproj` in RStudio so relative paths resolve from the project root.
 2. Run any of the three experiment scripts—`scripts/01_analysis_Exp1.qmd`, `scripts/02_analysis_Exp2.qmd`, or `scripts/03_analysis_Exp3.qmd`—interactively. They are independent and can be run in any order.
 3. Run `scripts/04_analysis_CL.qmd` for the analyses across experiments: memory performance and the cognitive-load (CL) model. This script uses the processed memory and cognitive-load data from Experiments 1–3, which are already included in `data/processed/`.
+4. Run `scripts/05_analysis_M3.qmd` to fit the memory measurement model (M3) to the retrieval responses of Experiments 1–3. Like script 04, it uses only the processed data.
+5. Run `scripts/06_analysis_practice.qmd` to test whether practice within each phase changes the processing costs. It compares its practice models with the processing models of Experiments 1 and 3, so fit those models in `01_analysis_Exp1.qmd` and `03_analysis_Exp3.qmd` first.
 
-Rerun an experiment script before `04_analysis_CL.qmd` only when you want to regenerate its processed data from `data/source/`.
+Rerun an experiment script before scripts 04–06 only when you want to regenerate its processed data from `data/source/`.
 
 ### Model fitting and CPU settings
 
@@ -45,6 +47,8 @@ The scripts use compact codes that correspond to the manuscript terminology:
 
 - `scripts/01_analysis_Exp1.qmd` to `scripts/03_analysis_Exp3.qmd`: preprocess and analyze the three experiments independently.
 - `scripts/04_analysis_CL.qmd`: compares memory performance and cognitive load (CL) across experiments.
+- `scripts/05_analysis_M3.qmd`: fits the M3 measurement model to the retrieval responses of each experiment.
+- `scripts/06_analysis_practice.qmd`: tests how practice within each phase affects processing RT, accuracy, and the memory-load effect.
 - `data/source/` and `data/processed/`: source and analysis-ready datasets described above.
 - `helpers/`: shared preprocessing, labeling, modeling, and plotting functions.
 - `results/models/`: fitted Bayesian models, created automatically when the analyses are run.
