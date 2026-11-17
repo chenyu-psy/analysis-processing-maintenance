@@ -16,10 +16,8 @@ editor_options:
 graphics.off()
 rm(list=ls(all.names=TRUE))
 
-# Set numerical precision and color schemes
+# Set numerical precision
 options(digits = 3)
-options(ggplot2.discrete.colour= c("#615F63","#FF7F6F","#2F7FC1","#FFBE7A"))
-options(ggplot2.discrete.fill= c("#615F63","#FF7F6F","#2F7FC1","#FFBE7A"))
 ```
 
 ## 1.2 Load packages and helper functions
@@ -49,10 +47,7 @@ source("./helpers/model_helpers.R")
 source("./helpers/plot_helpers.R")
 source("./helpers/preprocess_helpers.R")
 
-# Set default ggplot theme
 theme_set(theme_analysis())
-
-# Define the position dodge used in plots
 dodge2 <- position_dodge(0.2)
 
 # Define task name and directory paths
@@ -61,6 +56,8 @@ model_path <- str_glue("./results/models/models_{task}/")
 figure_path <- str_glue("./results/figures/figures_{task}/")
 stats_path <- "./results/stats/"
 
+# Response deadline of each processing response (s), used for the cognitive-load measure
+response_deadline <- 3
 
 # Create directories if they do not exist
 dir.create(model_path, showWarnings = FALSE)
@@ -99,10 +96,6 @@ excluded_self_report <- Survey_data %>%
   filter(str_detect(aid, "Yes") | str_detect(attention, "Yes")) %>%
   pull(participant)
 
-message(str_glue(
-  "Excluded {length(excluded_self_report)} participants due to distraction or aid use."
-))
-
 ```
 
 ### 2.2.2 Low response rate or low accuracy
@@ -113,20 +106,12 @@ excluded_low_performance <- Raw_data %>%
   filter(
     !participant %in% excluded_self_report,
     screenID == "memory-resp",
-    !condition %in% c("A", "B")
+    # Only conditions requiring a size judgment; the constant response in the
+    # Response condition (B) is almost always correct
+    condition != "B"
   ) %>%
-  filter_low_perf(
-    response_col = "response",
-    acc_col = "acc",
-    min_resp = 0.5,
-    min_acc = 0.7,
-    .by = "participant"
-  ) %>%
+  filter_low_perf(min_resp = 0.5, min_acc = 0.7, .by = "participant") %>%
   pull(participant)
-
-message(str_glue(
-  "Excluded {length(excluded_low_performance)} additional participants due to low response rate or low accuracy."
-))
 
 ```
 
@@ -138,44 +123,21 @@ excluded_participants <- union(
   excluded_low_performance
 )
 
-Data_Participant_Status <- Raw_data %>%
+Summary_Exclusion_Group <- Raw_data %>%
   distinct(participant, group) %>%
-  mutate(
-    excluded_self_report = participant %in% excluded_self_report,
-    excluded_low_performance = participant %in% excluded_low_performance,
-    retained = !participant %in% excluded_participants
-  )
-
-Data_Participant_Exclusions <- Data_Participant_Status %>%
-  filter(!retained) %>%
-  transmute(
-    participant,
-    group = as.character(label_exp3_group(group)),
-    exclusion_reason = if_else(
-      excluded_self_report,
-      "Self-reported distraction or aid use",
-      "Low processing-task performance"
-    )
-  )
+  summarise(
+    recruited = n(),
+    self_report = sum(participant %in% excluded_self_report),
+    low_perf = sum(participant %in% excluded_low_performance),
+    retained = sum(!participant %in% excluded_participants),
+    .by = group
+  ) %>%
+  mutate(group = as.character(label_exp3_group(group)))
 
 Summary_Participant_Exclusion <- bind_rows(
-  Data_Participant_Status %>%
-    summarise(
-      recruited = n(),
-      self_report = sum(excluded_self_report),
-      low_perf = sum(excluded_low_performance),
-      retained = sum(retained),
-      .by = group
-    ) %>%
-    mutate(group = as.character(label_exp3_group(group))),
-  Data_Participant_Status %>%
-    summarise(
-      group = "Total",
-      recruited = n(),
-      self_report = sum(excluded_self_report),
-      low_perf = sum(excluded_low_performance),
-      retained = sum(retained)
-    )
+  Summary_Exclusion_Group,
+  Summary_Exclusion_Group %>%
+    summarise(group = "Total", across(c(recruited, self_report, low_perf, retained), sum))
 )
 
 Summary_Participant_Exclusion
@@ -196,7 +158,7 @@ Data_Processing_ST <- Raw_data %>%
   ) %>%
   select(
     participant, group, blockID, trialID, condition, phase,
-    ratio, correctResp, acc, RT
+    ratio, acc, RT
   )
 
 # Processing task data from the Complex-span phase
@@ -209,26 +171,22 @@ Data_Processing_CS <- Raw_data %>%
   ) %>%
   select(
     participant, group, blockID, trialID, condition, phase,
-    ratio, correctResp, target, acc, RT
+    ratio, acc, RT
   )
 
 Data_Processing <- bind_rows(
   Data_Processing_ST,
   Data_Processing_CS
 ) %>%
-  arrange(participant, group, blockID, trialID, condition, phase, correctResp) %>%
+  arrange(participant, group, blockID, trialID, condition, phase) %>%
   filter(
+    # Keep the last 15 trials of each phase: Single-task trials 11–25 (the first
+    # 10 are dropped) and all 15 Complex-span trials
     trialID > max(trialID, na.rm = TRUE) - 15,
     .by = c(participant, phase)
   ) %>%
-  filter(condition != "A") %>%
   mutate(
-    RT = clean_rt(
-      RT,
-      min_cutoff = 0.2,
-      sd_cutoff = 3,
-      na_rm = TRUE
-    ),
+    RT = clean_rt(RT, min_cutoff = 0.2, sd_cutoff = 3),
     .by = c(participant, phase)
   ) %>%
   mutate(
@@ -236,11 +194,11 @@ Data_Processing <- bind_rows(
     .by = c(participant, group, phase, blockID, trialID)
   )
 
-# Save the processed data
 write_rds(Data_Processing, str_glue("./data/processed/Data_{task}_Processing.rds"))
 ```
 
 ### 2.3.2 Memory-task retrieval trials
+
 ```{r}
 
 Data_Ret <- Raw_data %>%
@@ -257,24 +215,8 @@ Data_Ret <- Raw_data %>%
     step, target, distractor, response
   ) %>%
   mutate(trialID = as.numeric(trialID)) %>%
-  left_join(
-    Data_Processing_CS %>%
-      select(participant, blockID, trialID, target, acc, RT) %>%
-      rename(processing_acc = acc, processing_RT = RT),
-    by = c("participant", "blockID", "trialID", "target")
-  ) %>%
-  score_retrieval_response(
-    target_col = "target",
-    distractor_col = "distractor",
-    response_col = "response",
-    .by = c("participant", "blockID", "trialID", "condition")
-  ) %>%
-  mutate(
-    order = ifelse(condition == first(condition), 0, 1),
-    .by = participant
-  )
+  score_retrieval_response(.by = c("participant", "blockID", "trialID", "condition"))
 
-# Save the processed data
 write_rds(Data_Ret, str_glue("./data/processed/Data_{task}_Ret.rds"))
 
 ```
@@ -283,26 +225,26 @@ write_rds(Data_Ret, str_glue("./data/processed/Data_{task}_Ret.rds"))
 
 ```{r}
 
-Data_Trial_Accuracy <- Data_Ret %>%
+Data_Memory_Accuracy <- Data_Ret %>%
   summarise(
     acc = mean(Correct, na.rm = TRUE),
-    correct = sum(Correct, na.rm = TRUE),
-    nRet = sum(!is.na(Correct)),
+    nCorrect = sum(Correct, na.rm = TRUE),
+    nTrials = sum(!is.na(Correct)),
     .by = c(participant, group, condition)
   )
 
-Data_Trial_Load <- Data_Processing %>%
+# Cognitive load: mean Single-task RT as a proportion of the response deadline
+Data_Processing_Load <- Data_Processing %>%
   filter(phase == "ST") %>%
   summarise(
-    load = mean(RT, na.rm = TRUE) / 3,
+    load = mean(RT, na.rm = TRUE) / response_deadline,
     .by = c(participant, group, condition)
   )
 
-Data_Load <- Data_Trial_Accuracy %>%
-  left_join(Data_Trial_Load, by = c("participant", "group", "condition")) %>%
+Data_Load <- Data_Memory_Accuracy %>%
+  left_join(Data_Processing_Load, by = c("participant", "group", "condition")) %>%
   filter(!is.na(load))
 
-# Save the processed data
 write_rds(Data_Load, str_glue("./data/processed/Data_{task}_load.rds"))
 
 ```
@@ -312,12 +254,12 @@ write_rds(Data_Load, str_glue("./data/processed/Data_{task}_load.rds"))
 ## 3.1 Processing-task condition, phase, and step effects
 
 Each outcome has two panels. The left panel shows condition and phase effects
-averaged over steps. The right panel shows the cost of adding the memory task
-at each step: Complex-span − Single-task for RT and Single-task − Complex-span
-for accuracy, so positive values indicate a cost in both outcomes. Memory load
-increases from 0 to 3 items across steps, so an increasing cost indicates a
-memory-load effect. Each panel is split by group because the two groups
-completed different conditions.
+averaged over steps. The right panel shows the phase difference at each step:
+Complex-span − Single-task for RT and Single-task − Complex-span for accuracy,
+so positive values indicate worse performance in the Complex-span phase for
+both outcomes. Memory load increases from 0 to 3 items across steps, so an
+increasing difference indicates a memory-load effect. Each panel is split by
+group because the two groups completed different conditions.
 
 ### 3.1.1 Reaction time by condition and phase
 
@@ -336,25 +278,11 @@ Plot_Processing_RT <- Data_Processing %>%
     phase = label_phase(phase),
     condition = label_condition(condition)
   ) %>%
-  ggplot(aes(x = condition, y = mean, group = phase, fill = phase)) +
-  geom_errorbar(
-    aes(ymin = mean - ci, ymax = mean + ci),
-    width = 0.1,
-    position = dodge2
-  ) +
-  geom_point(shape = 23, size = 3, position = dodge2) +
+  plot_condition_phase(colors = condition_colors, dodge = dodge2) +
   facet_grid(~ group, scales = "free_x") +
   ylim(0.75, 2.1) +
-  scale_fill_manual(values = c("#FFBE7A", "#8FC0A9")) +
-  labs(
-    y = "Reaction Time (s)",
-    x = "Condition",
-    fill = "Phase",
-    title = "Condition and Phase",
-    tag = "a"
-  ) +
+  labs(y = "Reaction Time (s)", tag = "a") +
   theme(
-    plot.title = element_text(size = 11),
     legend.position = "inside",
     legend.position.inside = c(0.98, 0.03),
     legend.justification = c(1, 0)
@@ -364,10 +292,13 @@ Plot_Processing_RT <- Data_Processing %>%
 
 ### 3.1.2 Memory-load effect on reaction time
 
+Each group is drawn as its own panel, so its legend lists only the three
+conditions that group completed.
+
 ```{r}
 
 # Phase difference (CS - ST) for each participant, condition, and step
-Plot_Processing_RT_Diff <- Data_Processing %>%
+Data_Processing_RT_Diff <- Data_Processing %>%
   filter(acc == 1, !is.na(RT)) %>%
   summarise(RT = mean(RT), .by = c(participant, group, condition, phase, stepID)) %>%
   pivot_wider(names_from = phase, values_from = RT) %>%
@@ -383,31 +314,22 @@ Plot_Processing_RT_Diff <- Data_Processing %>%
     group = label_exp3_group(group),
     condition = label_condition(condition),
     memory_load = stepID - 1
-  ) %>%
-  ggplot(aes(x = memory_load, y = mean, group = condition, fill = condition)) +
-  geom_line(aes(color = condition), linewidth = 0.8, position = dodge2) +
-  geom_errorbar(
-    aes(ymin = mean - ci, ymax = mean + ci),
-    width = 0.1,
-    position = dodge2
-  ) +
-  geom_point(shape = 23, size = 3, position = dodge2) +
-  facet_grid(~ group) +
-  ylim(0.05, 0.8) +
-  scale_fill_manual(values = c("#FF7F6F", "#2F7FC1", "#21597B", "#FFBE7A", "#FF7F00")) +
-  scale_color_manual(values = c("#FF7F6F", "#2F7FC1", "#21597B", "#FFBE7A", "#FF7F00")) +
-  scale_x_continuous(breaks = 0:3) +
-  labs(
-    y = "Complex-span − Single-task (s)",
-    x = "Memory Load",
-    fill = "Condition",
-    color = "Condition",
-    title = "Memory-Load Effect",
-    tag = "b"
-  ) +
-  theme(
-    plot.title = element_text(size = 11)
   )
+
+Plot_Processing_RT_Diff <- (
+  plot_memory_load(
+    Data_Processing_RT_Diff,
+    colors = condition_colors, dodge = dodge2,
+    y_limits = c(0.05, 0.8), y_label = "Difference in RT (s)",
+    group_label = "No-Distractor Group"
+  ) +
+    labs(title = "Memory-Load Effect", tag = "b")
+) + plot_memory_load(
+  Data_Processing_RT_Diff,
+  colors = condition_colors, dodge = dodge2,
+  y_limits = c(0.05, 0.8), y_label = NULL,
+  group_label = "Distractor Group"
+)
 
 ```
 
@@ -427,25 +349,11 @@ Plot_Processing_Accuracy <- Data_Processing %>%
     phase = label_phase(phase),
     condition = label_condition(condition)
   ) %>%
-  ggplot(aes(x = condition, y = mean, group = phase, fill = phase)) +
-  geom_errorbar(
-    aes(ymin = mean - ci, ymax = mean + ci),
-    width = 0.1,
-    position = dodge2
-  ) +
-  geom_point(shape = 23, size = 3, position = dodge2) +
+  plot_condition_phase(colors = condition_colors, dodge = dodge2) +
   facet_grid(~ group, scales = "free_x") +
   ylim(0.6, 1.03) +
-  scale_fill_manual(values = c("#FFBE7A", "#8FC0A9")) +
-  labs(
-    y = "Proportion Correct",
-    x = "Condition",
-    fill = "Phase",
-    title = "Condition and Phase",
-    tag = "c"
-  ) +
+  labs(y = "Proportion Correct", tag = "c") +
   theme(
-    plot.title = element_text(size = 11),
     legend.position = "inside",
     legend.position.inside = c(0.02, 0.03),
     legend.justification = c(0, 0)
@@ -457,8 +365,9 @@ Plot_Processing_Accuracy <- Data_Processing %>%
 
 ```{r}
 
-# Phase difference (ST - CS) for each participant, condition, and step, so a cost is positive
-Plot_Processing_Accuracy_Diff <- Data_Processing %>%
+# Phase difference (ST - CS) for each participant, condition, and step, so lower
+# Complex-span accuracy is positive
+Data_Processing_Accuracy_Diff <- Data_Processing %>%
   summarise(acc = mean(acc), .by = c(participant, group, condition, phase, stepID)) %>%
   pivot_wider(names_from = phase, values_from = acc) %>%
   mutate(diff = ST - CS) %>%
@@ -473,31 +382,24 @@ Plot_Processing_Accuracy_Diff <- Data_Processing %>%
     group = label_exp3_group(group),
     condition = label_condition(condition),
     memory_load = stepID - 1
-  ) %>%
-  ggplot(aes(x = memory_load, y = mean, group = condition, fill = condition)) +
-  geom_line(aes(color = condition), linewidth = 0.8, position = dodge2) +
-  geom_errorbar(
-    aes(ymin = mean - ci, ymax = mean + ci),
-    width = 0.1,
-    position = dodge2
-  ) +
-  geom_point(shape = 23, size = 3, position = dodge2) +
-  facet_grid(~ group) +
-  ylim(-0.1, 0.125) +
-  scale_fill_manual(values = c("#FF7F6F", "#2F7FC1", "#21597B", "#FFBE7A", "#FF7F00")) +
-  scale_color_manual(values = c("#FF7F6F", "#2F7FC1", "#21597B", "#FFBE7A", "#FF7F00")) +
-  scale_x_continuous(breaks = 0:3) +
-  labs(
-    y = "Single-task − Complex-span",
-    x = "Memory Load",
-    fill = "Condition",
-    color = "Condition",
-    title = "Memory-Load Effect",
-    tag = "d"
-  ) +
-  theme(
-    plot.title = element_text(size = 11)
   )
+
+Plot_Processing_Accuracy_Diff <- (
+  plot_memory_load(
+    Data_Processing_Accuracy_Diff,
+    colors = condition_colors, dodge = dodge2,
+    y_limits = c(-0.16, 0.16), y_label = "Difference in Accuracy",
+    y_breaks = seq(-0.16, 0.16, 0.08),
+    group_label = "No-Distractor Group"
+  ) +
+    labs(title = "Memory-Load Effect", tag = "d")
+) + plot_memory_load(
+  Data_Processing_Accuracy_Diff,
+  colors = condition_colors, dodge = dodge2,
+  y_limits = c(-0.16, 0.16), y_label = NULL,
+  y_breaks = seq(-0.16, 0.16, 0.08),
+  group_label = "Distractor Group"
+)
 
 ```
 
@@ -558,7 +460,7 @@ Plot_Memory_Accuracy <- Data_Ret %>%
     y = "Proportion Correct",
     x = "Condition"
   ) +
-  scale_fill_manual(values = c("#FF7F6F", "#2F7FC1", "#21597B", "#FFBE7A", "#FF7F00")) +
+  scale_fill_manual(values = condition_colors) +
   theme(
     legend.position = "none"
   )
@@ -573,33 +475,14 @@ ggsave(
   bg = "white"
 )
 
-
 ```
 
-## 3.3 Size similarity and processing performance
+## 3.3 Size similarity and processing accuracy
 
 ```{r}
 
-Plot_Similarity_RT <- Data_Processing %>%
-  filter(!condition %in% c("A", "B"), !is.na(RT)) %>%
-  select(phase, ratio, RT) %>%
-  mutate(phase = label_phase(phase)) %>%
-  ggplot(aes(x = ratio, y = RT, group = phase, color = phase, fill = phase)) +
-  geom_point(alpha = 0.5) +
-  geom_smooth(method = "loess", se = TRUE) +
-  scale_color_manual(values = c("#FFBE7A", "#8FC0A9")) +
-  scale_fill_manual(values = c("#FFBE7A", "#8FC0A9")) +
-  labs(
-    x = "Ratio",
-    y = "Reaction time (s)",
-    fill = "Phase",
-    color = "Phase"
-  )
-
-
-Plot_Similarity_Accuracy <- Data_Processing %>%
-  filter(!condition %in% c("A", "B")) %>%
-  select(participant, phase, ratio, acc) %>%
+Plot_Similarity <- Data_Processing %>%
+  filter(condition != "B") %>%
   mutate(bin = cut_interval(ratio, n = 5)) %>%
   summarise(
     acc = mean(acc, na.rm = TRUE),
@@ -623,18 +506,17 @@ Plot_Similarity_Accuracy <- Data_Processing %>%
     color = "Phase"
   )
 
-(Plot_Similarity <- Plot_Similarity_Accuracy + Plot_Similarity_RT +
-  plot_layout(ncol = 2, widths = c(1, 1), guides = "collect"))
+Plot_Similarity
 
 ggsave(
   path = figure_path,
   filename = str_glue("Plot_{task}_similarity.png"),
   plot = Plot_Similarity,
-  width = 10,
+  width = 6,
   height = 4,
   dpi = 300,
-  bg = "white")
-
+  bg = "white"
+)
 
 ```
 
@@ -646,29 +528,33 @@ prior and Bayes-factor chunks.
 
 ## 4.1 Processing-task models
 
-### 4.1.1 Reaction-time model
-
-#### Prepare reaction-time model data
-
 Model variables `Judge`, `Trans`, and `Dist` use additive component coding,
-with `B` (R) as the baseline.
+with `B` (R) as the baseline. Both processing models use the same coding.
 
 ```{r}
-
-mData_Processing_RT <- Data_Processing %>%
-  filter(acc == 1, !is.na(RT)) %>%
+mData_Processing <- Data_Processing %>%
   mutate(
     Judge = ifelse(condition == "B", 0, 1),
     Trans = ifelse(condition %in% c("C2", "D2"), 1, 0),
     Dist = ifelse(condition %in% c("D1", "D2"), 1, 0),
     phase = ifelse(phase == "ST", -0.5, 0.5),
     step = stepID - mean(stepID)
-  ) %>%
+  )
+```
+
+### 4.1.1 Reaction-time model
+
+#### Prepare reaction-time model data
+
+```{r}
+
+mData_Processing_RT <- mData_Processing %>%
+  filter(acc == 1, !is.na(RT)) %>%
   select(participant, group, Judge, Trans, Dist, phase, step, RT)
 
 Formula_Processing_RT <- bf(
   RT ~ b0 + bj * Judge + bt * Trans + bd * Dist,
-  b0 ~ 1 + phase * step + (1 + phase * step | gr(participant, by = group)),
+  b0 ~ 0 + group + phase * step + (1 + phase * step | gr(participant, by = group)),
   bj ~ 1 + phase * step + (1 + phase * step | gr(participant, by = group)),
   bt ~ 1 + phase * step + (1 + phase * step | gr(participant, by = group)),
   bd ~ 1 + phase * step,
@@ -676,15 +562,13 @@ Formula_Processing_RT <- bf(
 )
 
 Priors_Processing_RT <- c(
-  prior(normal(-0.4, 0.5), class = "b", nlpar = "b0", coef = "Intercept"),
-  prior(normal(0, 0.2), class = "b", nlpar = "b0"),
-  prior(normal(0, 0.2), class = "b", nlpar = "bj"),
-  prior(normal(0, 0.2), class = "b", nlpar = "bt"),
-  prior(normal(0, 0.2), class = "b", nlpar = "bd"),
+  prior_string(
+    "normal(-0.4, 0.5)", class = "b", nlpar = "b0",
+    coef = c("groupDist", "groupnoDist")
+  ),
+  prior_string("normal(0, 0.2)", class = "b", nlpar = c("b0", "bj", "bt", "bd")),
 
-  prior(student_t(3, 0, 0.5), class = "sd", nlpar = "b0", lb = 0),
-  prior(student_t(3, 0, 0.5), class = "sd", nlpar = "bj", lb = 0),
-  prior(student_t(3, 0, 0.5), class = "sd", nlpar = "bt", lb = 0)
+  prior_string("student_t(3, 0, 0.5)", class = "sd", nlpar = c("b0", "bj", "bt"), lb = 0)
 )
 
 ```
@@ -725,22 +609,13 @@ Model_Processing_RT <- read_rds(
   str_glue("{model_path}Model_{task}_Processing_RT.rds")
 )
 
-taskr::submit_task(
-  fun = unupdate,
-  args = list(model = Model_Processing_RT),
-  label = str_glue("Prior_{task}_Processing_RT"),
-  output = "all"
-)
-
-Model_Prior_Processing_RT <- taskr::get_task_result(
-  max(taskr::get_task_overview(
-    label = str_glue("Prior_{task}_Processing_RT")
-  )$id)
-)
+# Prior-only model: the same model refitted with sample_prior = "only"
+Model_Prior_Processing_RT <- unupdate(Model_Processing_RT)
 
 ```
 
 #### Compute reaction-time Bayes factors
+
 ```{r}
 BF_Processing_RT <- model_parameter_bf_table(
   Model_Processing_RT,
@@ -759,23 +634,16 @@ BF_Processing_RT
 #### Prepare accuracy model data
 
 ```{r}
-mData_Processing_Accuracy <- Data_Processing %>%
-  mutate(
-    Judge = ifelse(condition == "B", 0, 1),
-    Trans = ifelse(condition %in% c("C2", "D2"), 1, 0),
-    Dist = ifelse(condition %in% c("D1", "D2"), 1, 0),
-    phase = ifelse(phase == "ST", -0.5, 0.5),
-    step = stepID - mean(stepID)
-  ) %>%
+mData_Processing_Accuracy <- mData_Processing %>%
   summarise(
-    score = sum(acc),
-    nRet = n(),
+    nCorrect = sum(acc),
+    nTrials = n(),
     .by = c(participant, group, Judge, Trans, Dist, phase, step)
   )
 
 Formula_Processing_Accuracy <- bf(
-  score | trials(nRet) ~ b0 + bj * Judge + bt * Trans + bd * Dist,
-  b0 ~ 1 + phase * step + (1 + phase * step | gr(participant, by = group)),
+  nCorrect | trials(nTrials) ~ b0 + bj * Judge + bt * Trans + bd * Dist,
+  b0 ~ 0 + group + phase * step + (1 + phase * step | gr(participant, by = group)),
   bj ~ 1 + phase * step + (1 + phase * step | gr(participant, by = group)),
   bt ~ 1 + phase * step + (1 + phase * step | gr(participant, by = group)),
   bd ~ 1 + phase * step,
@@ -783,15 +651,13 @@ Formula_Processing_Accuracy <- bf(
 )
 
 Priors_Processing_Accuracy <- c(
-  prior(logistic(0, 0.75), class = "b", nlpar = "b0", coef = "Intercept"),
-  prior(logistic(0, 0.25), class = "b", nlpar = "b0"),
-  prior(logistic(0, 0.25), class = "b", nlpar = "bj"),
-  prior(logistic(0, 0.25), class = "b", nlpar = "bt"),
-  prior(logistic(0, 0.25), class = "b", nlpar = "bd"),
+  prior_string(
+    "logistic(0, 0.75)", class = "b", nlpar = "b0",
+    coef = c("groupDist", "groupnoDist")
+  ),
+  prior_string("logistic(0, 0.25)", class = "b", nlpar = c("b0", "bj", "bt", "bd")),
 
-  prior(student_t(3, 0, 1), class = "sd", nlpar = "b0", lb = 0),
-  prior(student_t(3, 0, 1), class = "sd", nlpar = "bj", lb = 0),
-  prior(student_t(3, 0, 1), class = "sd", nlpar = "bt", lb = 0)
+  prior_string("student_t(3, 0, 1)", class = "sd", nlpar = c("b0", "bj", "bt"), lb = 0)
 )
 ```
 
@@ -813,44 +679,36 @@ taskr::submit_task(
     backend = "cmdstanr",
     control = list(adapt_delta = 0.95, max_treedepth = 15),
     save_pars = save_pars(all = TRUE),
-    file = str_glue("{model_path}Model_{task}_Processing_Correct"),
+    file = str_glue("{model_path}Model_{task}_Processing_Accuracy"),
     file_refit = "on_change"
   ),
-  label = str_glue("Model_{task}_Processing_Correct"),
+  label = str_glue("Model_{task}_Processing_Accuracy"),
   output = "none"
 )
 ```
 
 #### Fit accuracy prior model
+
 ```{r}
 
 # Run this block after the accuracy model task has completed.
 Model_Processing_Accuracy <- read_rds(
-  str_glue("{model_path}Model_{task}_Processing_Correct.rds")
+  str_glue("{model_path}Model_{task}_Processing_Accuracy.rds")
 )
 
-taskr::submit_task(
-  fun = unupdate,
-  args = list(model = Model_Processing_Accuracy),
-  label = str_glue("Prior_{task}_Processing_Correct"),
-  output = "all"
-)
-
-Model_Prior_Processing_Accuracy <- taskr::get_task_result(
-  max(taskr::get_task_overview(
-    label = str_glue("Prior_{task}_Processing_Correct")
-  )$id)
-)
+# Prior-only model: the same model refitted with sample_prior = "only"
+Model_Prior_Processing_Accuracy <- unupdate(Model_Processing_Accuracy)
 
 ```
 
 #### Compute accuracy Bayes factors
+
 ```{r}
 BF_Processing_Accuracy <- model_parameter_bf_table(
   Model_Processing_Accuracy,
   prior = Model_Prior_Processing_Accuracy,
   task = task,
-  model_label = "Processing_Correct"
+  model_label = "Processing_Accuracy"
 ) %>%
   separate_wider_delim(parameter, "_", names = c(NA, "component", "effect"), too_few = "align_start", cols_remove = FALSE) %>%
   mutate(effect = str_replace_all(effect, ":", "_"))
@@ -873,10 +731,9 @@ write_csv(BF_Processing, str_glue("{stats_path}BF_{task}_processing.csv"))
 ```{r}
 
 mData_Memory_Accuracy <- Data_Ret %>%
-  select(participant, group, condition, Correct) %>%
   summarise(
-    Resp = sum(Correct, na.rm = TRUE),
-    nResp = sum(!is.na(Correct)),
+    nCorrect = sum(Correct, na.rm = TRUE),
+    nTrials = sum(!is.na(Correct)),
     .by = c(participant, group, condition)
   ) %>%
   mutate(
@@ -884,6 +741,15 @@ mData_Memory_Accuracy <- Data_Ret %>%
     Trans = ifelse(condition %in% c("C2", "D2"), 1, 0),
     Dist = ifelse(condition %in% c("D1", "D2"), 1, 0)
   )
+
+Formula_Memory_Accuracy <- nCorrect | trials(nTrials) ~ 0 + group + Judge + Trans + Dist +
+  (1 + Judge + Trans | gr(participant, by = group))
+
+Priors_Memory_Accuracy <- c(
+  prior_string("logistic(0, 0.75)", class = "b", coef = c("groupDist", "groupnoDist")),
+  prior(logistic(0, 0.25), class = "b"),
+  prior(student_t(3, 0, 2), class = "sd", lb = 0)
+)
 ```
 
 ### 4.2.2 Fit memory model
@@ -894,14 +760,9 @@ taskr::submit_task(
   fun = brms::brm,
   args = list(
     data = mData_Memory_Accuracy,
-    formula = Resp | trials(nResp) ~ 1 + Judge + Trans + Dist +
-      (1 + Judge + Trans | gr(participant, by = group)),
+    formula = Formula_Memory_Accuracy,
     family = binomial(),
-    prior = c(
-      prior(logistic(0, 0.75), class = "Intercept"),
-      prior(logistic(0, 0.25), class = "b"),
-      prior(student_t(3, 0, 2), class = "sd", lb = 0)
-    ),
+    prior = Priors_Memory_Accuracy,
     chains = 8,
     iter = 10000,
     warmup = 2500,
@@ -910,10 +771,10 @@ taskr::submit_task(
     save_pars = save_pars(all = TRUE),
     sample_prior = "yes",
     backend = "cmdstanr",
-    file = str_glue("{model_path}Model_{task}_memory_Correct"),
+    file = str_glue("{model_path}Model_{task}_Memory_Accuracy"),
     file_refit = "on_change"
   ),
-  label = str_glue("Model_{task}_memory_Correct"),
+  label = str_glue("Model_{task}_Memory_Accuracy"),
   output = "none"
 )
 ```
@@ -923,13 +784,13 @@ taskr::submit_task(
 ```{r}
 # Run this block after the memory model task has completed.
 Model_Memory_Accuracy <- read_rds(
-  str_glue("{model_path}Model_{task}_memory_Correct.rds")
+  str_glue("{model_path}Model_{task}_Memory_Accuracy.rds")
 )
 
 BF_Memory_Accuracy <- model_parameter_bf_table(
   Model_Memory_Accuracy,
   task = task,
-  model_label = "Memory_Correct"
+  model_label = "Memory_Accuracy"
 )
 write_csv(BF_Memory_Accuracy, str_glue("{stats_path}BF_{task}_memory.csv"))
 

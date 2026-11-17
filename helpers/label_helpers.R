@@ -11,8 +11,7 @@
 #'   before labeling.
 #' @return A factor with labels ordered according to the experiment design,
 #'   after dropping labels for condition codes that are not present in
-#'   `condition`. Unknown condition codes are kept as their raw values so the
-#'   output does not silently turn valid data into missing values.
+#'   `condition`. Unknown condition codes become `NA`.
 #' @details The raw condition codes should still be used for filtering and
 #'   modeling. This helper is intended for plot labels, where reader-friendly
 #'   condition names are clearer.
@@ -31,20 +30,10 @@ label_condition <- function(condition) {
     "D2" = "E + D-J + R"
   )
 
-  condition_chr <- as.character(condition)
-  known_codes <- names(condition_labels)
-  used_codes <- known_codes[known_codes %in% condition_chr]
-  unknown_codes <- unique(condition_chr[!condition_chr %in% known_codes])
-  unknown_codes <- unknown_codes[!is.na(unknown_codes)]
-
-  condition_names <- unname(condition_labels[condition_chr])
-  condition_names[condition_chr %in% unknown_codes] <- condition_chr[
-    condition_chr %in% unknown_codes
-  ]
-
+  condition <- as.character(condition)
   factor(
-    condition_names,
-    levels = unique(c(unname(condition_labels[used_codes]), unknown_codes))
+    unname(condition_labels[condition]),
+    levels = unique(condition_labels[names(condition_labels) %in% condition])
   )
 }
 
@@ -71,36 +60,35 @@ label_phase <- function(phase) {
 
 #' Convert Exp3 raw group codes to readable distractor-group labels.
 #'
-#' @param group A vector of Exp3 group codes, usually `"noDist"` or `"Dist"`.
-#'   Factors are converted to their displayed values before labeling.
-#' @return A factor with labels ordered as the no-distractor group followed by
-#'   the distractor group.
-#'   Unknown group codes are kept as their raw values so valid data are not
-#'   silently converted to missing values.
+#' @param group A vector of Exp3 group codes, `"noDist"` or `"Dist"`.
+#' @return A factor with levels ordered as the no-distractor group followed by
+#'   the distractor group. Unknown group codes become `NA`.
 #' @details The raw group codes should still be used for filtering and modeling.
 #'   This helper is intended for plot labels, where the distractor grouping is
 #'   clearer than the internal group code.
 #' @examples
 #' label_exp3_group(c("noDist", "Dist"))
 label_exp3_group <- function(group) {
-  group_labels <- c(
-    "noDist" = "No-Distractor Group",
-    "Dist" = "Distractor Group"
-  )
-  group_levels <- unname(group_labels)
-
-  group_chr <- as.character(group)
-  known_codes <- names(group_labels)
-  unknown_codes <- unique(group_chr[!group_chr %in% known_codes])
-  unknown_codes <- unknown_codes[!is.na(unknown_codes)]
-
-  group_names <- unname(group_labels[group_chr])
-  group_names[group_chr %in% unknown_codes] <- group_chr[
-    group_chr %in% unknown_codes
-  ]
-
   factor(
-    group_names,
-    levels = unique(c(group_levels, unknown_codes))
+    group,
+    levels = c("noDist", "Dist"),
+    labels = c("No-Distractor Group", "Distractor Group")
   )
+}
+
+#' Convert cognitive-load model codes to readable facet labels.
+#'
+#' @param exp A vector of `exp` codes from the cognitive-load model in
+#'   `04_analysis_CL.qmd`, such as `"Exp1"`, `"Exp2"`, `"Exp3_noDist"`, or
+#'   `"Exp3_Dist"`.
+#' @return A factor with the Exp3 group labels from `label_exp3_group()` for
+#'   `"Exp3_noDist"` and `"Exp3_Dist"`, and `"none"` for the experiments without
+#'   groups, ordered as the no-distractor group, the distractor group, `"none"`.
+#' @details `"none"` matches the blank facet that Experiments 1 and 2 use, so
+#'   model predictions can be joined to the observed data of every panel.
+#' @examples
+#' label_cl_group(c("Exp1", "Exp3_noDist", "Exp3_Dist"))
+label_cl_group <- function(exp) {
+  group <- label_exp3_group(sub("^Exp3_", "", exp))
+  factor(ifelse(is.na(group), "none", as.character(group)), levels = c(levels(group), "none"))
 }

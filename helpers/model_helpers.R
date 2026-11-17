@@ -6,6 +6,15 @@
 
 # ---- Bayes-factor tables ----
 
+#' Turn a Bayes-factor result into a labelled table.
+#'
+#' @param bf A Bayes-factor object, such as the output of
+#'   `bayestestR::bf_parameters()` or the `$bayesfactor` element of
+#'   `bf_emtrends()` and `smartr::bf_pairwise()`.
+#' @param task,model,analysis Labels added as the first three columns, so tables
+#'   from different models can be stacked and saved together.
+#' @return A tibble with the label columns, `parameter` (renamed from
+#'   `Parameter`), and a `BF` column computed from `log_BF` when present.
 tidy_bf_table <- function(bf, task, model, analysis) {
   table <- bf %>%
     as.data.frame() %>%
@@ -26,6 +35,15 @@ tidy_bf_table <- function(bf, task, model, analysis) {
   table
 }
 
+#' Bayes factors for the fixed-effect parameters of a brms model.
+#'
+#' @param model A fitted `brmsfit` model.
+#' @param prior A fitted prior-only `brmsfit` model. If `NULL`,
+#'   `bayestestR::bf_parameters()` samples the prior by refitting `model` with
+#'   `sample_prior = "only"`.
+#' @param task,model_label,analysis Labels passed to `tidy_bf_table()`.
+#' @return A tibble with one row per fixed-effect parameter and its Bayes
+#'   factor (Savage-Dickey density ratio against 0).
 model_parameter_bf_table <- function(
     model,
     prior = NULL,
