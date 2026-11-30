@@ -280,7 +280,7 @@ Plot_Processing_RT <- Data_Processing %>%
   ) %>%
   plot_condition_phase(colors = condition_colors, dodge = dodge2) +
   facet_grid(~ group, scales = "free_x") +
-  ylim(0.75, 2.1) +
+  scale_y_continuous(limits = c(0.75, 2.1), breaks = seq(0.8, 2, 0.4)) +
   labs(y = "Reaction Time (s)", tag = "a") +
   theme(
     legend.position = "inside",
@@ -316,19 +316,34 @@ Data_Processing_RT_Diff <- Data_Processing %>%
     memory_load = stepID - 1
   )
 
+# Legends inside each memory-load panel (bottom left), as in Experiments 1 and 2;
+# the lower y limits leave room for them below the data.
+legend_inside <- theme(
+  legend.position = "inside",
+  legend.position.inside = c(0.03, 0.03),
+  legend.justification = c(0, 0),
+  legend.direction = "horizontal",
+  legend.title.position = "top"
+)
+
 Plot_Processing_RT_Diff <- (
   plot_memory_load(
     Data_Processing_RT_Diff,
     colors = condition_colors, dodge = dodge2,
-    y_limits = c(0.05, 0.8), y_label = "Difference in RT (s)",
+    y_limits = c(-0.1, 0.85), y_breaks = seq(0, 0.8, 0.2),
+    y_label = "Difference in RT (s)",
     group_label = "No-Distractor Group"
   ) +
-    labs(title = "Memory-Load Effect", tag = "b")
-) + plot_memory_load(
-  Data_Processing_RT_Diff,
-  colors = condition_colors, dodge = dodge2,
-  y_limits = c(0.05, 0.8), y_label = NULL,
-  group_label = "Distractor Group"
+    labs(title = "Memory-Load Effect", tag = "b") +
+    legend_inside
+) + (
+  plot_memory_load(
+    Data_Processing_RT_Diff,
+    colors = condition_colors, dodge = dodge2,
+    y_limits = c(-0.1, 0.85), y_breaks = seq(0, 0.8, 0.2), y_label = NULL,
+    group_label = "Distractor Group"
+  ) +
+    legend_inside
 )
 
 ```
@@ -388,17 +403,21 @@ Plot_Processing_Accuracy_Diff <- (
   plot_memory_load(
     Data_Processing_Accuracy_Diff,
     colors = condition_colors, dodge = dodge2,
-    y_limits = c(-0.16, 0.16), y_label = "Difference in Accuracy",
+    y_limits = c(-0.22, 0.16), y_label = "Difference in Accuracy",
     y_breaks = seq(-0.16, 0.16, 0.08),
     group_label = "No-Distractor Group"
   ) +
-    labs(title = "Memory-Load Effect", tag = "d")
-) + plot_memory_load(
-  Data_Processing_Accuracy_Diff,
-  colors = condition_colors, dodge = dodge2,
-  y_limits = c(-0.16, 0.16), y_label = NULL,
-  y_breaks = seq(-0.16, 0.16, 0.08),
-  group_label = "Distractor Group"
+    labs(title = "Memory-Load Effect", tag = "d") +
+    legend_inside
+) + (
+  plot_memory_load(
+    Data_Processing_Accuracy_Diff,
+    colors = condition_colors, dodge = dodge2,
+    y_limits = c(-0.22, 0.16), y_label = NULL,
+    y_breaks = seq(-0.16, 0.16, 0.08),
+    group_label = "Distractor Group"
+  ) +
+    legend_inside
 )
 
 ```
