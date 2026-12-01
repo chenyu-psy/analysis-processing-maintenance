@@ -1,5 +1,5 @@
 ---
-title: "Cross-experiment analysis"
+title: "Cognitive-Load Analysis"
 author: "Chenyu Li"
 format: html
 editor: source
@@ -16,61 +16,44 @@ editor_options:
 graphics.off()
 rm(list=ls(all.names=TRUE))
 
-# Set numerical precision and color schemes
+# Set numerical precision
 options(digits = 3)
-options(ggplot2.discrete.colour= c("#615F63","#FF7F6F","#2F7FC1","#FFBE7A"))
-options(ggplot2.discrete.fill= c("#615F63","#FF7F6F","#2F7FC1","#FFBE7A"))
 ```
 
 ## 1.2 Load packages and helper functions
 
 ```{r}
-# Install and load required packages
+# Load packages
 if (!requireNamespace("pacman", quietly = TRUE)) install.packages("pacman")
 
-# CRAN packages for data analysis and visualization
 pacman::p_load(
-  char = c("tidyverse", "brms", "ggpubr")
+  char = c("tidyverse", "brms", "patchwork")
 )
 
-# GitHub packages for specialized functions
 pacman::p_load_gh(char = c("chenyu-psy/smartr@v0.3.2"))
 
-# Source helper functions for readable labels and plot layouts
+# Load helper functions
 source("./helpers/label_helpers.R")
 source("./helpers/plot_helpers.R")
 
-# Set default ggplot theme
+# Set the default plot theme
 theme_set(theme_analysis())
 ```
 
 ## 1.3 Define output paths and plotting settings
 
 ```{r}
-task <- "cross_experiment"
+task <- "CL"
 model_path <- str_glue("./results/models/models_{task}/")
 figure_path <- str_glue("./results/figures/figures_{task}/")
 
-# Create output directories if they do not exist
+# Create directories if they do not exist
 dir.create(model_path, showWarnings = FALSE)
 dir.create(figure_path, showWarnings = FALSE)
 
 # Set cognitive-load prediction styles
 pred_line_color <- "grey30"
 pred_ribbon_fill <- "grey60"
-
-label_cl_group <- function(exp) {
-  exp3_group <- case_when(
-    exp == "Exp3_noDist" ~ "noDist",
-    exp == "Exp3_Dist" ~ "Dist",
-    TRUE ~ NA_character_
-  )
-
-  case_when(
-    !is.na(exp3_group) ~ as.character(label_exp3_group(exp3_group)),
-    TRUE ~ "none"
-  )
-}
 ```
 
 # 2 Memory performance
@@ -87,15 +70,15 @@ Raw_memory_Exp3 <- read_rds("./data/processed/Data_Exp3_Ret.rds")
 
 ```{r}
 # Experiment 1
-Data_memory_Exp1 <- Raw_memory_Exp1 %>%
+Data_Memory_Exp1 <- Raw_memory_Exp1 |>
   agg_plot(y = Correct, within = c(condition), group = participant)
 
 # Experiment 2
-Data_memory_Exp2 <- Raw_memory_Exp2 %>%
+Data_Memory_Exp2 <- Raw_memory_Exp2 |>
   agg_plot(y = Correct, within = c(condition), group = participant)
 
 # Experiment 3
-Data_memory_Exp3 <- Raw_memory_Exp3 %>%
+Data_Memory_Exp3 <- Raw_memory_Exp3 |>
   agg_plot(
     y = Correct,
     between = group,
@@ -104,16 +87,16 @@ Data_memory_Exp3 <- Raw_memory_Exp3 %>%
   )
 ```
 
-## 2.3 Visualize memory performance
+## 2.3 Plot memory performance
 
 ### 2.3.1 Experiment 1
 
 ```{r}
-Plot_memory_Exp1 <- Data_memory_Exp1 %>%
+Plot_Memory_Exp1 <- Data_Memory_Exp1 |>
   mutate(
     group = "none",
     condition = label_condition(condition)
-  ) %>%
+  ) |>
   ggplot(aes(x = condition, y = mean, color = condition)) +
   geom_errorbar(
     aes(ymin = mean - ci, ymax = mean + ci),
@@ -128,7 +111,7 @@ Plot_memory_Exp1 <- Data_memory_Exp1 %>%
     y = "Proportion Correct"
   ) +
   coord_cartesian(ylim = c(0.4, 0.8)) +
-  scale_color_manual(values = c("#615F63", "#FF7F6F", "#2F7FC1", "#FFBE7A")) +
+  scale_color_manual(values = condition_colors) +
   theme(
     strip.text = element_text(color = "#bababa")
   )
@@ -137,11 +120,11 @@ Plot_memory_Exp1 <- Data_memory_Exp1 %>%
 ### 2.3.2 Experiment 2
 
 ```{r}
-Plot_memory_Exp2 <- Data_memory_Exp2 %>%
+Plot_Memory_Exp2 <- Data_Memory_Exp2 |>
   mutate(
     group = "none",
     condition = label_condition(condition)
-  ) %>%
+  ) |>
   ggplot(aes(x = condition, y = mean, color = condition)) +
   geom_errorbar(
     aes(ymin = mean - ci, ymax = mean + ci),
@@ -156,7 +139,7 @@ Plot_memory_Exp2 <- Data_memory_Exp2 %>%
     y = "Proportion Correct"
   ) +
   coord_cartesian(ylim = c(0.4, 0.8)) +
-  scale_color_manual(values = c("#FF7F6F", "#21597B", "#FFBE7A")) +
+  scale_color_manual(values = condition_colors) +
   theme(
     strip.text = element_text(color = "#bababa")
   )
@@ -165,11 +148,11 @@ Plot_memory_Exp2 <- Data_memory_Exp2 %>%
 ### 2.3.3 Experiment 3
 
 ```{r}
-Plot_memory_Exp3 <- Data_memory_Exp3 %>%
+Plot_Memory_Exp3 <- Data_Memory_Exp3 |>
   mutate(
     group = label_exp3_group(group),
     condition = label_condition(condition)
-  ) %>%
+  ) |>
   ggplot(aes(x = condition, y = mean, color = condition)) +
   geom_errorbar(
     aes(ymin = mean - ci, ymax = mean + ci),
@@ -185,26 +168,27 @@ Plot_memory_Exp3 <- Data_memory_Exp3 %>%
     color = "Condition"
   ) +
   coord_cartesian(ylim = c(0.4, 0.8)) +
-  scale_color_manual(values = c("#FF7F6F", "#2F7FC1", "#21597B", "#FFBE7A", "#FF7F00"))
+  scale_color_manual(values = condition_colors)
 ```
 
 ### 2.3.4 Combine and save plots
 
 ```{r}
-Plot_memory_performance <- ggarrange(
-  Plot_memory_Exp1, Plot_memory_Exp2, Plot_memory_Exp3,
-  common.legend = TRUE,
-  legend = "right",
-  legend.grob = get_legend(Plot_memory_Exp3),
-  ncol = 3,
-  nrow = 1,
-  widths = c(1.3, 1.3, 2.3)
-)
+# Keep only the Exp3 legend because it lists every condition
+Plot_Memory <- (Plot_Memory_Exp1 + theme(legend.position = "none")) +
+  (Plot_Memory_Exp2 + theme(legend.position = "none")) +
+  Plot_Memory_Exp3 +
+  plot_layout(
+    ncol = 3,
+    nrow = 1,
+    widths = c(1.3, 1.3, 2.6),
+    guides = "collect"
+  )
 
 ggsave(
   path = figure_path,
-  filename = "Plot_memory_performance.png",
-  plot = Plot_memory_performance,
+  filename = str_glue("Plot_{task}_memory.png"),
+  plot = Plot_Memory,
   width = 13,
   height = 4,
   dpi = 300,
@@ -222,159 +206,134 @@ Raw_load_Exp2 <- read_rds("./data/processed/Data_Exp2_load.rds")
 Raw_load_Exp3 <- read_rds("./data/processed/Data_Exp3_load.rds")
 ```
 
-## 3.2 Summarize observed data
+## 3.2 Summarize observed cognitive load and memory accuracy
 
 ```{r}
 # Experiment 1
-Data_Load_Exp1_acc <- Raw_load_Exp1 %>%
-  agg_plot(y = acc, within = c(condition), group = participant) %>%
-  select(condition, mean, ci) %>%
-  rename(acc = mean, acc_ci = ci)
-
-Data_Load_Exp1_load <- Raw_load_Exp1 %>%
-  agg_plot(y = load, within = c(condition), group = participant) %>%
-  select(condition, mean, ci) %>%
-  rename(load = mean, load_ci = ci)
-
-Data_Load_Exp1 <- left_join(Data_Load_Exp1_acc, Data_Load_Exp1_load)
+Data_CL_Exp1 <- left_join(
+  agg_plot(Raw_load_Exp1, y = acc, within = condition, group = participant) |>
+    select(condition, acc = mean, acc_ci = ci),
+  agg_plot(Raw_load_Exp1, y = load, within = condition, group = participant) |>
+    select(condition, load = mean, load_ci = ci),
+  by = "condition"
+)
 
 # Experiment 2
-Data_Load_Exp2_acc <- Raw_load_Exp2 %>%
-  agg_plot(y = acc, within = c(condition), group = participant) %>%
-  select(condition, mean, ci) %>%
-  rename(acc = mean, acc_ci = ci)
-
-Data_Load_Exp2_load <- Raw_load_Exp2 %>%
-  agg_plot(y = load, within = c(condition), group = participant) %>%
-  select(condition, mean, ci) %>%
-  rename(load = mean, load_ci = ci)
-
-Data_Load_Exp2 <- left_join(Data_Load_Exp2_acc, Data_Load_Exp2_load)
+Data_CL_Exp2 <- left_join(
+  agg_plot(Raw_load_Exp2, y = acc, within = condition, group = participant) |>
+    select(condition, acc = mean, acc_ci = ci),
+  agg_plot(Raw_load_Exp2, y = load, within = condition, group = participant) |>
+    select(condition, load = mean, load_ci = ci),
+  by = "condition"
+)
 
 # Experiment 3
-Data_Load_Exp3_acc <- Raw_load_Exp3 %>%
-  agg_plot(
-    y = acc,
-    between = group,
-    within = c(condition),
-    group = participant
-  ) %>%
-  select(group, condition, mean, ci) %>%
-  rename(acc = mean, acc_ci = ci)
-
-Data_Load_Exp3_load <- Raw_load_Exp3 %>%
-  agg_plot(
-    y = load,
-    between = group,
-    within = c(condition),
-    group = participant
-  ) %>%
-  select(group, condition, mean, ci) %>%
-  rename(load = mean, load_ci = ci)
-
-Data_Load_Exp3 <- left_join(Data_Load_Exp3_acc, Data_Load_Exp3_load)
+Data_CL_Exp3 <- left_join(
+  agg_plot(Raw_load_Exp3, y = acc, between = group, within = condition, group = participant) |>
+    select(group, condition, acc = mean, acc_ci = ci),
+  agg_plot(Raw_load_Exp3, y = load, between = group, within = condition, group = participant) |>
+    select(group, condition, load = mean, load_ci = ci),
+  by = c("group", "condition")
+)
 ```
 
 ## 3.3 Prepare model data
 
 ```{r}
-mData_Load <- bind_rows(
-  Raw_load_Exp1 %>%
+mData_CL <- bind_rows(
+  Raw_load_Exp1 |>
     mutate(exp = "Exp1", participant = factor(participant + 100)),
-  Raw_load_Exp2 %>%
+  Raw_load_Exp2 |>
     mutate(exp = "Exp2", participant = factor(participant + 200)),
-  Raw_load_Exp3 %>%
+  Raw_load_Exp3 |>
     mutate(
       exp = ifelse(group == "noDist", "Exp3_noDist", "Exp3_Dist"),
       participant = factor(participant + 300)
     )
-) %>%
-  select(-condition, -group) %>%
+) |>
+  select(-condition, -group) |>
   mutate(exp = factor(exp))
+
+Formula_CL <- nCorrect | trials(nTrials) ~ 0 + exp + exp:load +
+  (1 | gr(participant, by = exp))
+
+Priors_CL <- c(
+  prior(normal(0, 0.75), class = "b"),
+  prior(student_t(3, 0, 2), class = "sd", lb = 0)
+)
 ```
 
 ## 3.4 Fit cognitive-load model
 
 ```{r}
-model_linear <- brm(
-  formula = correct | trials(nRet) ~ 0 + exp + exp:load + (1 | gr(participant, by = exp)),
-  data = mData_Load,
+Model_CL <- brm(
+  formula = Formula_CL,
+  data = mData_CL,
   family = binomial(),
-  prior = c(
-    prior(normal(0, 0.75), class = "b"),
-    prior(student_t(3, 0, 2), class = "sd", lb = 0)
-  ),
+  prior = Priors_CL,
   iter = 10000,
   warmup = 2500,
   chains = 8,
-  cores = 4,
+  cores = 4, # Adjust to the number of available CPU cores
+  threads = threading(4),
   backend = "cmdstanr",
   control = list(adapt_delta = 0.95, max_treedepth = 15),
-  file = str_glue("{model_path}model_CL_linear")
+  file = str_glue("{model_path}Model_{task}"),
+  file_refit = "on_change"
 )
 ```
 
 ## 3.5 Extract predictions and coefficients
 
 ```{r}
-results_linear <- conditional_effects(
-  model_linear,
+Effects_CL <- conditional_effects(
+  Model_CL,
   effects = "load:exp",
   re_formula = NA,
   prob = 0.95
 )
 
-Pred_CL_linear <- results_linear[["load:exp"]] %>%
-  as_tibble() %>%
-  mutate(
-    group = label_cl_group(exp),
-    group = factor(
-      group,
-      levels = c(as.character(label_exp3_group(c("noDist", "Dist"))), "none")
-    )
-  )
+Pred_CL <- Effects_CL[["load:exp"]] |>
+  as_tibble() |>
+  mutate(group = label_exp3_group(str_remove(exp, "^Exp3_")) |> fct_na_value_to_level("none"))
 
-Beta_CL_linear <- fixef(model_linear) %>%
-  as.data.frame() %>%
-  rownames_to_column("term") %>%
-  as_tibble() %>%
-  filter(str_detect(term, ":load$")) %>%
+Beta_CL <- fixef(Model_CL) |>
+  as.data.frame() |>
+  rownames_to_column("term") |>
+  as_tibble() |>
+  filter(str_detect(term, ":load$")) |>
   transmute(
-    exp = term %>%
-      str_remove("^exp") %>%
+    exp = term |>
+      str_remove("^exp") |>
       str_remove(":load$"),
-    group = label_cl_group(exp),
-    group = factor(
-      group,
-      levels = c(as.character(label_exp3_group(c("noDist", "Dist"))), "none")
-    ),
+    group = label_exp3_group(str_remove(exp, "^Exp3_")) |> fct_na_value_to_level("none"),
     beta_estimate = Estimate,
     beta = scales::number(Estimate, accuracy = 0.01, style_negative = "minus"),
     beta_label = as.character(str_glue("β = {beta}"))
   )
 ```
 
-## 3.6 Visualize cognitive-load results
+## 3.6 Plot cognitive-load results
 
 ### 3.6.1 Experiment 1
 
 ```{r}
-Plot_CL_Exp1 <- Data_Load_Exp1 %>%
+Plot_CL_Exp1 <- Data_CL_Exp1 |>
   mutate(
     group = "none",
     condition = label_condition(condition)
-  ) %>%
+  ) |>
   ggplot(aes(x = load, y = acc, group = 1, color = condition)) +
   geom_line(color = "grey", linewidth = 1) +
   geom_ribbon(
-    data = Pred_CL_linear %>% filter(exp == "Exp1"),
+    data = Pred_CL |> filter(exp == "Exp1"),
     aes(x = load, ymin = lower__, ymax = upper__),
     inherit.aes = FALSE,
     fill = pred_ribbon_fill,
     alpha = 0.2
   ) +
   geom_line(
-    data = Pred_CL_linear %>% filter(exp == "Exp1"),
+    data = Pred_CL |> filter(exp == "Exp1"),
     aes(x = load, y = estimate__),
     inherit.aes = FALSE,
     color = pred_line_color,
@@ -382,7 +341,7 @@ Plot_CL_Exp1 <- Data_Load_Exp1 %>%
     linewidth = 0.8
   ) +
   geom_text(
-    data = Beta_CL_linear %>% filter(exp == "Exp1"),
+    data = Beta_CL |> filter(exp == "Exp1"),
     aes(x = Inf, y = Inf, label = beta_label),
     inherit.aes = FALSE,
     hjust = 1.1,
@@ -408,7 +367,7 @@ Plot_CL_Exp1 <- Data_Load_Exp1 %>%
     color = "Condition"
   ) +
   coord_cartesian(ylim = c(0.4, 0.8), xlim = c(0.25, 0.65)) +
-  scale_color_manual(values = c("#FF7F6F", "#2F7FC1", "#FFBE7A")) +
+  scale_color_manual(values = condition_colors) +
   theme(
     strip.text = element_text(color = "#bababa")
   )
@@ -417,21 +376,21 @@ Plot_CL_Exp1 <- Data_Load_Exp1 %>%
 ### 3.6.2 Experiment 2
 
 ```{r}
-Plot_CL_Exp2 <- Data_Load_Exp2 %>%
+Plot_CL_Exp2 <- Data_CL_Exp2 |>
   mutate(
     group = "none",
     condition = label_condition(condition)
-  ) %>%
+  ) |>
   ggplot(aes(x = load, y = acc, group = 1, color = condition)) +
   geom_ribbon(
-    data = Pred_CL_linear %>% filter(exp == "Exp2"),
+    data = Pred_CL |> filter(exp == "Exp2"),
     aes(x = load, ymin = lower__, ymax = upper__),
     inherit.aes = FALSE,
     fill = pred_ribbon_fill,
     alpha = 0.2
   ) +
   geom_line(
-    data = Pred_CL_linear %>% filter(exp == "Exp2"),
+    data = Pred_CL |> filter(exp == "Exp2"),
     aes(x = load, y = estimate__),
     inherit.aes = FALSE,
     color = pred_line_color,
@@ -439,7 +398,7 @@ Plot_CL_Exp2 <- Data_Load_Exp2 %>%
     linewidth = 0.8
   ) +
   geom_text(
-    data = Beta_CL_linear %>% filter(exp == "Exp2"),
+    data = Beta_CL |> filter(exp == "Exp2"),
     aes(x = Inf, y = Inf, label = beta_label),
     inherit.aes = FALSE,
     hjust = 1.1,
@@ -466,7 +425,7 @@ Plot_CL_Exp2 <- Data_Load_Exp2 %>%
     color = "Condition"
   ) +
   coord_cartesian(ylim = c(0.4, 0.8), xlim = c(0.25, 0.65)) +
-  scale_color_manual(values = c("#FF7F6F", "#21597B", "#FFBE7A")) +
+  scale_color_manual(values = condition_colors) +
   theme(
     strip.text = element_text(color = "#bababa")
   )
@@ -475,21 +434,21 @@ Plot_CL_Exp2 <- Data_Load_Exp2 %>%
 ### 3.6.3 Experiment 3
 
 ```{r}
-Plot_CL_Exp3 <- Data_Load_Exp3 %>%
+Plot_CL_Exp3 <- Data_CL_Exp3 |>
   mutate(
     group = label_exp3_group(group),
     condition = label_condition(condition)
-  ) %>%
+  ) |>
   ggplot(aes(x = load, y = acc, group = 1, color = condition)) +
   geom_ribbon(
-    data = Pred_CL_linear %>% filter(exp %in% c("Exp3_noDist", "Exp3_Dist")),
+    data = Pred_CL |> filter(exp %in% c("Exp3_noDist", "Exp3_Dist")),
     aes(x = load, ymin = lower__, ymax = upper__),
     inherit.aes = FALSE,
     fill = pred_ribbon_fill,
     alpha = 0.2
   ) +
   geom_line(
-    data = Pred_CL_linear %>% filter(exp %in% c("Exp3_noDist", "Exp3_Dist")),
+    data = Pred_CL |> filter(exp %in% c("Exp3_noDist", "Exp3_Dist")),
     aes(x = load, y = estimate__),
     inherit.aes = FALSE,
     color = pred_line_color,
@@ -497,7 +456,7 @@ Plot_CL_Exp3 <- Data_Load_Exp3 %>%
     linewidth = 0.8
   ) +
   geom_text(
-    data = Beta_CL_linear %>% filter(exp %in% c("Exp3_noDist", "Exp3_Dist")),
+    data = Beta_CL |> filter(exp %in% c("Exp3_noDist", "Exp3_Dist")),
     aes(x = Inf, y = Inf, label = beta_label),
     inherit.aes = FALSE,
     hjust = 1.1,
@@ -524,26 +483,27 @@ Plot_CL_Exp3 <- Data_Load_Exp3 %>%
     color = "Condition"
   ) +
   coord_cartesian(ylim = c(0.4, 0.8), xlim = c(0.25, 0.65)) +
-  scale_color_manual(values = c("#FF7F6F", "#2F7FC1", "#21597B", "#FFBE7A", "#FF7F00"))
+  scale_color_manual(values = condition_colors)
 ```
 
 ### 3.6.4 Combine and save plots
 
 ```{r}
-Plot_cognitive_load <- ggarrange(
-  Plot_CL_Exp1, Plot_CL_Exp2, Plot_CL_Exp3,
-  common.legend = TRUE,
-  legend = "right",
-  legend.grob = get_legend(Plot_CL_Exp3),
-  ncol = 3,
-  nrow = 1,
-  widths = c(1.3, 1.3, 2.3)
-)
+# Keep only the Exp3 legend because it lists every condition
+Plot_CL <- (Plot_CL_Exp1 + theme(legend.position = "none")) +
+  (Plot_CL_Exp2 + theme(legend.position = "none")) +
+  Plot_CL_Exp3 +
+  plot_layout(
+    ncol = 3,
+    nrow = 1,
+    widths = c(1.3, 1.3, 2.6),
+    guides = "collect"
+  )
 
 ggsave(
   path = figure_path,
-  filename = "Plot_cognitiveLoad.png",
-  plot = Plot_cognitive_load,
+  filename = str_glue("Plot_{task}_load.png"),
+  plot = Plot_CL,
   width = 10,
   height = 4,
   dpi = 300,

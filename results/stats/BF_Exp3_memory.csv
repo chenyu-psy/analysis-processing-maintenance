@@ -1,5 +1,6 @@
 task,model,analysis,parameter,log_BF,Effects,Component,BF
-Exp3,Memory_Correct,parameter,b_Intercept,12.408062876501045,fixed,conditional,244767.21047258322
-Exp3,Memory_Correct,parameter,b_Judge,-1.4322566367187177,fixed,conditional,0.23876949781410411
-Exp3,Memory_Correct,parameter,b_Trans,-0.8035147521158945,fixed,conditional,0.44775245632984506
-Exp3,Memory_Correct,parameter,b_Dist,5.021270550099854,fixed,conditional,151.60380170443122
+Exp3,Memory_Accuracy,parameter,b_groupDist,6.355757627670795,fixed,conditional,575.7984162600859
+Exp3,Memory_Accuracy,parameter,b_groupnoDist,6.44041831427651,fixed,conditional,626.6688895328672
+Exp3,Memory_Accuracy,parameter,b_Judge,-1.4224657089497115,fixed,conditional,0.24111875465560642
+Exp3,Memory_Accuracy,parameter,b_Trans,-0.6901711397940177,fixed,conditional,0.5014902367857802
+Exp3,Memory_Accuracy,parameter,b_Dist,4.587180619861933,fixed,conditional,98.21712801560669

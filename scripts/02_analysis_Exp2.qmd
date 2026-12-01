@@ -16,26 +16,22 @@ editor_options:
 graphics.off()
 rm(list=ls(all.names=TRUE))
 
-# Set numerical precision and color schemes
+# Set numerical precision
 options(digits = 3)
-options(ggplot2.discrete.colour= c("#615F63","#FF7F6F","#2F7FC1","#FFBE7A"))
-options(ggplot2.discrete.fill= c("#615F63","#FF7F6F","#2F7FC1","#FFBE7A"))
 ```
 
 ## 1.2 Load packages and helper functions
 
 ```{r}
-# Install and load required packages
+# Load packages
 if (!requireNamespace("pacman", quietly = TRUE)) install.packages("pacman")
 
-# CRAN packages for data analysis and visualization
 pacman::p_load(
   char = c(
-    "tidyverse", "brms", "ggpubr", "emmeans", "bayestestR"
+    "tidyverse", "brms", "patchwork", "emmeans", "bayestestR"
   )
 )
 
-# GitHub packages for specialized functions
 pacman::p_load_gh(
   char = c(
     "chenyu-psy/smartr@v0.3.2",
@@ -43,16 +39,14 @@ pacman::p_load_gh(
   )
 )
 
-# Source helper functions for readable labels, model summaries, plots, and preprocessing
+# Load helper functions
 source("./helpers/label_helpers.R")
 source("./helpers/model_helpers.R")
 source("./helpers/plot_helpers.R")
 source("./helpers/preprocess_helpers.R")
 
-# Set default ggplot theme
+# Set the default plot theme and the spacing between dodged points
 theme_set(theme_analysis())
-
-# Define the position dodge used in plots
 dodge2 <- position_dodge(0.2)
 
 # Define task name and directory paths
@@ -61,31 +55,33 @@ model_path <- str_glue("./results/models/models_{task}/")
 figure_path <- str_glue("./results/figures/figures_{task}/")
 stats_path <- "./results/stats/"
 
+# Response deadline (s), used to compute cognitive load
+response_deadline <- 3
 
 # Create directories if they do not exist
 dir.create(model_path, showWarnings = FALSE)
 dir.create(figure_path, showWarnings = FALSE)
 dir.create(stats_path, showWarnings = FALSE)
 
-# Run one background model-fitting task at a time so long Stan jobs are easy to monitor.
+# Fit one model at a time in the background
 taskr::init_queue(max_slots = 1)
 
 ```
 
 # 2 Data preparation
 
-## 2.1 Load raw task and survey data
+## 2.1 Load source data
 
 Condition codes follow the manuscript notation: `B` = R, `C2` = D-J + R,
 and `D` = E + J + R.
 
 ```{r}
 
-Raw_data <- str_glue("./data/source/Data_{task}.csv") %>%
-  read_csv() %>%
+Raw_data <- str_glue("./data/source/Data_{task}.csv") |>
+  read_csv() |>
   mutate(condition = factor(condition, levels = c("B", "C2", "D")))
 
-Survey_data <- str_glue("./data/source/Survey_{task}.csv") %>%
+Survey_data <- str_glue("./data/source/Survey_{task}.csv") |>
   read_csv()
 
 ```
@@ -96,13 +92,9 @@ Survey_data <- str_glue("./data/source/Survey_{task}.csv") %>%
 
 ```{r}
 
-excluded_self_report <- Survey_data %>%
-  filter(str_detect(aid, "Yes") | str_detect(attention, "Yes")) %>%
+excluded_self_report <- Survey_data |>
+  filter(str_detect(aid, "Yes") | str_detect(attention, "Yes")) |>
   pull(participant)
-
-message(str_glue(
-  "Excluded {length(excluded_self_report)} participants due to distraction or aid use."
-))
 
 ```
 
@@ -110,24 +102,15 @@ message(str_glue(
 
 ```{r}
 
-excluded_low_performance <- Raw_data %>%
+excluded_low_performance <- Raw_data |>
   filter(
     !participant %in% excluded_self_report,
     screenID == "memory-resp",
+    # Only size-judgment conditions; responses in B are almost always correct
     condition %in% c("C2", "D")
-  ) %>%
-  filter_low_perf(
-    response_col = "response",
-    acc_col = "acc",
-    min_resp = 0.5,
-    min_acc = 0.7,
-    .by = "participant"
-  ) %>%
+  ) |>
+  filter_low_perf(min_resp = 0.5, min_acc = 0.7, .by = "participant") |>
   pull(participant)
-
-message(str_glue(
-  "Excluded {length(excluded_low_performance)} additional participants due to low response rate or low accuracy."
-))
 
 ```
 
@@ -139,31 +122,13 @@ excluded_participants <- union(
   excluded_low_performance
 )
 
-Data_Participant_Status <- Raw_data %>%
-  distinct(participant) %>%
-  mutate(
-    excluded_self_report = participant %in% excluded_self_report,
-    excluded_low_performance = participant %in% excluded_low_performance,
-    retained = !participant %in% excluded_participants
-  )
-
-Data_Participant_Exclusions <- Data_Participant_Status %>%
-  filter(!retained) %>%
-  transmute(
-    participant,
-    exclusion_reason = if_else(
-      excluded_self_report,
-      "Self-reported distraction or aid use",
-      "Low processing-task performance"
-    )
-  )
-
-Summary_Participant_Exclusion <- Data_Participant_Status %>%
+Summary_Participant_Exclusion <- Raw_data |>
+  distinct(participant) |>
   summarise(
     recruited = n(),
-    self_report = sum(excluded_self_report),
-    low_perf = sum(excluded_low_performance),
-    retained = sum(retained)
+    self_report = sum(participant %in% excluded_self_report),
+    low_perf = sum(participant %in% excluded_low_performance),
+    retained = sum(!participant %in% excluded_participants)
   )
 
 Summary_Participant_Exclusion
@@ -176,56 +141,49 @@ Summary_Participant_Exclusion
 
 ```{r}
 # Processing task data from the Single-task phase
-Data_Processing_ST <- Raw_data %>%
-  filter(screenID == "processing", !participant %in% excluded_participants) %>%
+Data_Processing_ST <- Raw_data |>
+  filter(screenID == "processing", !participant %in% excluded_participants) |>
   mutate(
     RT = rt / 1000,
-    trialID = as.numeric(str_remove(trialID, "P")),
-    ratio = pmin(leftSize / rightSize, rightSize / leftSize)
-  ) %>%
+    trialID = as.numeric(str_remove(trialID, "P"))
+  ) |>
   select(
     participant, blockID, trialID, condition, phase,
-    ratio, correctResp, acc, RT
+    acc, RT
   )
 
 # Processing task data from the Complex-span phase
-Data_Processing_CS <- Raw_data %>%
-  filter(screenID == "memory-resp", !participant %in% excluded_participants) %>%
+Data_Processing_CS <- Raw_data |>
+  filter(screenID == "memory-resp", !participant %in% excluded_participants) |>
   mutate(
-    target = ifelse(leftImage == "image26", rightImage, leftImage),
     RT = rt / 1000,
-    trialID = as.numeric(trialID),
-    ratio = pmin(leftSize / rightSize, rightSize / leftSize)
-  ) %>%
+    trialID = as.numeric(trialID)
+  ) |>
   select(
     participant, blockID, trialID, condition, phase,
-    ratio, correctResp, target, acc, RT
+    acc, RT
   )
 
 Data_Processing <- bind_rows(
   Data_Processing_ST,
   Data_Processing_CS
-) %>%
-  arrange(participant, blockID, trialID, condition, phase, correctResp) %>%
+) |>
+  arrange(participant, blockID, trialID, condition, phase) |>
   filter(
+    # Keep the last 15 trials of each phase (Single-task trials 11–25)
     trialID > max(trialID, na.rm = TRUE) - 15,
     .by = c(participant, phase)
-  ) %>%
+  ) |>
   mutate(
-    RT = clean_rt(
-      RT,
-      min_cutoff = 0.2,
-      sd_cutoff = 3,
-      na_rm = TRUE
-    ),
+    RT = clean_rt(RT, min_cutoff = 0.2, sd_cutoff = 3),
     .by = c(participant, phase)
-  ) %>%
+  ) |>
   mutate(
     stepID = row_number(),
     .by = c(participant, phase, blockID, trialID)
-  )
+  ) |>
+  select(participant, phase, blockID, trialID, stepID, condition, acc, RT)
 
-# Save the processed data
 write_rds(Data_Processing, str_glue("./data/processed/Data_{task}_Processing.rds"))
 ```
 
@@ -233,38 +191,22 @@ write_rds(Data_Processing, str_glue("./data/processed/Data_{task}_Processing.rds
 
 ```{r}
 
-Data_Ret <- Raw_data %>%
+Data_Ret <- Raw_data |>
   filter(
     screenID == "retrieval",
     !participant %in% excluded_participants
-  ) %>%
+  ) |>
   mutate(
     step = row_number(),
     .by = c(participant, blockID, trialID)
-  ) %>%
+  ) |>
   select(
     participant, blockID, trialID, condition,
     step, target, distractor, response
-  ) %>%
-  mutate(trialID = as.numeric(trialID)) %>%
-  left_join(
-    Data_Processing_CS %>%
-      select(participant, blockID, trialID, target, acc, RT) %>%
-      rename(processing_acc = acc, processing_RT = RT),
-    by = c("participant", "blockID", "trialID", "target")
-  ) %>%
-  score_retrieval_response(
-    target_col = "target",
-    distractor_col = "distractor",
-    response_col = "response",
-    .by = c("participant", "blockID", "trialID", "condition")
-  ) %>%
-  mutate(
-    order = ifelse(condition == first(condition), 0, 1),
-    .by = participant
-  )
+  ) |>
+  mutate(trialID = as.numeric(trialID)) |>
+  score_retrieval_response(.by = c("participant", "blockID", "trialID", "condition"))
 
-# Save the processed data
 write_rds(Data_Ret, str_glue("./data/processed/Data_{task}_Ret.rds"))
 
 ```
@@ -273,126 +215,178 @@ write_rds(Data_Ret, str_glue("./data/processed/Data_{task}_Ret.rds"))
 
 ```{r}
 
-Data_Trial_Accuracy <- Data_Ret %>%
+Data_Memory_Accuracy <- Data_Ret |>
   summarise(
     acc = mean(Correct, na.rm = TRUE),
-    correct = sum(Correct, na.rm = TRUE),
-    nRet = sum(!is.na(Correct)),
+    nCorrect = sum(Correct, na.rm = TRUE),
+    nTrials = sum(!is.na(Correct)),
     .by = c(participant, condition)
   )
 
-Data_Trial_Load <- Data_Processing %>%
-  filter(phase == "ST") %>%
+# Cognitive load: mean Single-task RT as a proportion of the response deadline
+Data_Processing_Load <- Data_Processing |>
+  filter(phase == "ST") |>
   summarise(
-    load = mean(RT, na.rm = TRUE) / 3,
+    load = mean(RT, na.rm = TRUE) / response_deadline,
     .by = c(participant, condition)
   )
 
-Data_Load <- Data_Trial_Accuracy %>%
-  left_join(Data_Trial_Load, by = c("participant", "condition")) %>%
+Data_Load <- Data_Memory_Accuracy |>
+  left_join(Data_Processing_Load, by = c("participant", "condition")) |>
   filter(!is.na(load))
 
-# Save the processed data
 write_rds(Data_Load, str_glue("./data/processed/Data_{task}_load.rds"))
 
 ```
 
 # 3 Data visualization
 
-## 3.1 Processing-task step effects
+## 3.1 Plot processing-task performance
 
-### 3.1.1 Reaction time by step
+### 3.1.1 Reaction time by condition and phase
 
 ```{r}
 
-Plot_Processing_Step_RT <- Data_Processing %>%
-  filter(acc == 1, !is.na(RT)) %>%
-  agg_plot(y = RT, within = c(condition, phase, stepID), group = participant) %>%
+Plot_Processing_RT <- Data_Processing |>
+  filter(acc == 1, !is.na(RT)) |>
+  agg_plot(y = RT, within = c(condition, phase), group = participant) |>
   mutate(
     phase = label_phase(phase),
     condition = label_condition(condition)
-  ) %>%
-  ggplot(aes(x = stepID, y = mean, group = phase, fill = phase)) +
-  geom_line() +
-  geom_errorbar(
-    aes(ymin = mean - ci, ymax = mean + ci),
-    width = 0.1,
-    position = dodge2
-  ) +
-  geom_point(shape = 23, size = 3, position = dodge2) +
-  facet_grid(~ condition) +
+  ) |>
+  plot_condition_phase(colors = condition_colors, dodge = dodge2) +
   ylim(0.75, 2) +
-  scale_fill_manual(values = c("#FFBE7A", "#8FC0A9")) +
-  labs(
-    y = "Reaction Time (s)",
-    x = "Step",
-    fill = "Phase",
-    title = "Reaction Time",
-    tag = "a"
+  labs(y = "Reaction Time (s)", tag = "a") +
+  theme(
+    legend.position = "inside",
+    legend.position.inside = c(0.97, 0.03),
+    legend.justification = c(1, 0)
   )
 
 ```
 
-### 3.1.2 Accuracy by step
+### 3.1.2 Memory-load effect on reaction time
 
 ```{r}
 
-Plot_Processing_Step_Accuracy <- Data_Processing %>%
-  agg_plot(y = acc, within = c(condition, phase, stepID), group = participant) %>%
+# Phase difference (CS - ST)
+Plot_Processing_RT_Diff <- Data_Processing |>
+  filter(acc == 1, !is.na(RT)) |>
+  summarise(RT = mean(RT), .by = c(participant, condition, phase, stepID)) |>
+  pivot_wider(names_from = phase, values_from = RT) |>
+  mutate(diff = CS - ST) |>
+  filter(!is.na(diff)) |>
+  agg_plot(y = diff, within = c(condition, stepID), group = participant) |>
+  mutate(
+    condition = label_condition(condition),
+    memory_load = stepID - 1
+  ) |>
+  plot_memory_load(
+    colors = condition_colors, dodge = dodge2,
+    y_limits = c(-0.05, 0.85), y_breaks = seq(0, 0.8, 0.2),
+    y_label = "Difference in RT (s)"
+  ) +
+  labs(title = "Memory-Load Effect", tag = "b") +
+  theme(
+    legend.position = "inside",
+    legend.position.inside = c(0.03, 0.03),
+    legend.justification = c(0, 0),
+    legend.direction = "horizontal",
+    legend.title.position = "top"
+  )
+
+```
+
+### 3.1.3 Accuracy by condition and phase
+
+```{r}
+
+Plot_Processing_Accuracy <- Data_Processing |>
+  agg_plot(y = acc, within = c(condition, phase), group = participant) |>
   mutate(
     phase = label_phase(phase),
     condition = label_condition(condition)
-  ) %>%
-  ggplot(aes(x = stepID, y = mean, group = phase, fill = phase)) +
-  geom_line() +
-  geom_errorbar(
-    aes(ymin = mean - ci, ymax = mean + ci),
-    width = 0.1,
-    position = dodge2
-  ) +
-  geom_point(shape = 23, size = 3, position = dodge2) +
-  facet_grid(~ condition) +
-  ylim(0.5, 1.03) +
-  scale_fill_manual(values = c("#FFBE7A", "#8FC0A9")) +
-  labs(
-    y = "Proportion Correct",
-    x = "Step",
-    fill = "Phase",
-    title = "Accuracy",
-    tag = "b"
+  ) |>
+  plot_condition_phase(colors = condition_colors, dodge = dodge2) +
+  ylim(0.6, 1.03) +
+  labs(y = "Proportion Correct", tag = "c") +
+  theme(
+    legend.position = "inside",
+    legend.position.inside = c(0.97, 0.97),
+    legend.justification = c(1, 1)
   )
 
 ```
 
-### 3.1.3 Combine and save step-effect plots
+### 3.1.4 Memory-load effect on accuracy
 
 ```{r}
 
-(Plot_Processing_Step <- ggarrange(
-  Plot_Processing_Step_RT, Plot_Processing_Step_Accuracy,
-  common.legend = TRUE, legend = "right",
-  ncol = 2, nrow = 1, widths = c(1, 1)
+# Phase difference (ST - CS), so lower Complex-span accuracy is positive
+Plot_Processing_Accuracy_Diff <- Data_Processing |>
+  summarise(acc = mean(acc), .by = c(participant, condition, phase, stepID)) |>
+  pivot_wider(names_from = phase, values_from = acc) |>
+  mutate(diff = ST - CS) |>
+  filter(!is.na(diff)) |>
+  agg_plot(y = diff, within = c(condition, stepID), group = participant) |>
+  mutate(
+    condition = label_condition(condition),
+    memory_load = stepID - 1
+  ) |>
+  plot_memory_load(
+    colors = condition_colors, dodge = dodge2,
+    y_limits = c(-0.16, 0.16), y_label = "Difference in Accuracy",
+    y_breaks = seq(-0.16, 0.16, 0.08)
+  ) +
+  labs(title = "Memory-Load Effect", tag = "d") +
+  theme(
+    legend.position = "inside",
+    legend.position.inside = c(0.03, 0.03),
+    legend.justification = c(0, 0),
+    legend.direction = "horizontal",
+    legend.title.position = "top"
+  )
+
+```
+
+### 3.1.5 Combine and save processing plots
+
+```{r}
+
+Plot_Processing_Group_RT <- plot_header("Reaction Time") /
+  (Plot_Processing_RT + Plot_Processing_RT_Diff +
+    plot_layout(widths = c(1, 1.35))) +
+  plot_layout(heights = c(0.08, 1))
+
+Plot_Processing_Group_Accuracy <- plot_header("Accuracy") /
+  (Plot_Processing_Accuracy + Plot_Processing_Accuracy_Diff +
+    plot_layout(widths = c(1, 1.35))) +
+  plot_layout(heights = c(0.08, 1))
+
+(Plot_Processing_Step <- wrap_plots(
+  Plot_Processing_Group_RT, plot_spacer(), Plot_Processing_Group_Accuracy,
+  nrow = 1, widths = c(1, 0.07, 1)
 ))
 
 ggsave(
   path = figure_path,
   filename = str_glue("Plot_{task}_processing_step.png"),
   plot = Plot_Processing_Step,
-  width = 12,
-  height = 4,
+  width = 16.8,
+  height = 4.3,
   dpi = 300,
   bg = "white"
 )
 
 ```
 
-## 3.2 Memory-task accuracy by condition
+## 3.2 Plot memory-task accuracy by condition
 
 ```{r}
 
-Plot_Memory_Accuracy <- Data_Ret %>%
-  agg_plot(y = Correct, within = condition, group = participant) %>%
-  mutate(condition = label_condition(condition)) %>%
+Plot_Memory_Accuracy <- Data_Ret |>
+  agg_plot(y = Correct, within = condition, group = participant) |>
+  mutate(condition = label_condition(condition)) |>
   ggplot(aes(x = condition, y = mean, fill = condition)) +
   geom_errorbar(
     aes(ymin = mean - ci, ymax = mean + ci),
@@ -405,7 +399,7 @@ Plot_Memory_Accuracy <- Data_Ret %>%
     y = "Proportion Correct",
     x = "Condition"
   ) +
-  scale_fill_manual(values = c("#FF7F6F", "#2F7FC1", "#FFBE7A")) +
+  scale_fill_manual(values = condition_colors) +
   theme(
     legend.position = "none"
   )
@@ -424,30 +418,27 @@ ggsave(
 
 # 4 Bayesian analysis
 
-Model-fitting chunks below submit background tasks through `taskr`. Run them
-interactively, wait for each task to finish, and then run the corresponding
-prior and Bayes-factor chunks.
-
 ## 4.1 Processing-task models
+
+```{r}
+# Equal-prior contrasts for condition; phase 0 = ST, 1 = CS; step starts at 0
+mData_Processing <- Data_Processing |>
+  mutate(
+    phase = ifelse(phase == "ST", 0, 1),
+    step = stepID - 1
+  )
+
+contrasts(mData_Processing$condition) <- bayestestR::contr.equalprior(n = 3)
+```
 
 ### 4.1.1 Reaction-time model
 
 #### Prepare reaction-time model data
 
-Condition uses equal-prior contrasts across `B`, `C2`, and `D`. Phase is coded
-as `0` for Single-task and `1` for Complex-span, and step is zero-based.
-
 ```{r}
 
-mData_Processing_RT <- Data_Processing %>%
-  filter(acc == 1, !is.na(RT)) %>%
-  mutate(
-    condition = factor(condition),
-    phase = ifelse(phase == "ST", 0, 1),
-    step = stepID - 1
-  )
-
-contrasts(mData_Processing_RT$condition) <- bayestestR::contr.equalprior(n = 3)
+mData_Processing_RT <- mData_Processing |>
+  filter(acc == 1, !is.na(RT))
 
 Formula_Processing_RT <- RT ~ 1 + condition * phase * step +
   (1 + condition * phase * step | participant)
@@ -473,7 +464,7 @@ taskr::submit_task(
     chains = 8,
     iter = 10000,
     warmup = 2500,
-    cores = 4,
+    cores = 4, # Adjust to the number of available CPU cores
     control = list(adapt_delta = 0.95, max_treedepth = 15),
     save_pars = save_pars(all = TRUE),
     backend = "cmdstanr",
@@ -487,74 +478,57 @@ taskr::submit_task(
 ```
 
 #### Fit reaction-time prior model
-```{r}
 
-# Run this block after the reaction-time model task has completed.
+Run this chunk after the reaction-time model has finished.
+
+```{r}
 Model_Processing_RT <- read_rds(
   str_glue("{model_path}Model_{task}_Processing_RT.rds")
 )
 
-taskr::submit_task(
-  fun = unupdate,
-  args = list(model = Model_Processing_RT),
-  label = str_glue("Prior_{task}_Processing_RT"),
-  output = "all"
-)
-
-Model_Prior_Processing_RT <- taskr::get_task_result(
-  max(taskr::get_task_overview(
-    label = str_glue("Prior_{task}_Processing_RT")
-  )$id)
-)
+# Sample prior distributions to calculate BFs
+Model_Prior_Processing_RT <- unupdate(Model_Processing_RT)
 
 ```
 
 #### Compute reaction-time Bayes factors
+
 ```{r}
 # Phase effect within each condition, averaged over step.
-BF_Processing_RT_Phase <- tidy_bf_table(
+BF_Processing_RT_Phase <- Model_Processing_RT |>
   bf_pairwise(
-    Model_Processing_RT,
-    Model_Prior_Processing_RT,
+    prior = Model_Prior_Processing_RT,
     specs = ~ phase | condition,
     cont_values = list(phase = c(0, 1))
-  )$bayesfactor,
-  task = task,
-  model = "Processing_RT",
-  analysis = "phase_pairwise"
-)
+  ) |>
+  pluck("bayesfactor") |>
+  tidy_bf_table(task = task, model = "Processing_RT", analysis = "phase_pairwise")
 
 BF_Processing_RT_Phase
 
 # Condition effect within each phase, averaged over step.
-BF_Processing_RT_Condition <- tidy_bf_table(
+BF_Processing_RT_Condition <- Model_Processing_RT |>
   bf_pairwise(
-    Model_Processing_RT,
-    Model_Prior_Processing_RT,
+    prior = Model_Prior_Processing_RT,
     specs = ~ condition | phase,
     cont_values = list(phase = c(0, 1))
-  )$bayesfactor,
-  task = task,
-  model = "Processing_RT",
-  analysis = "condition_pairwise"
-)
+  ) |>
+  pluck("bayesfactor") |>
+  tidy_bf_table(task = task, model = "Processing_RT", analysis = "condition_pairwise")
 
 BF_Processing_RT_Condition
 
 # Phase difference in step trends within each condition.
-BF_Processing_RT_Step <- tidy_bf_table(
+BF_Processing_RT_Step <- Model_Processing_RT |>
   bf_emtrends(
-    Model_Processing_RT,
-    Model_Prior_Processing_RT,
+    prior = Model_Prior_Processing_RT,
     specs = ~ phase | condition,
     var = "step",
     cont_values = list(phase = c(0, 1)),
     compare = TRUE
-  )$bayesfactor,
-  task = task,
-  model = "Processing_RT",
-  analysis = "phase_difference_in_step_trend"
-)
+  ) |>
+  pluck("bayesfactor") |>
+  tidy_bf_table(task = task, model = "Processing_RT", analysis = "phase_difference_in_step_trend")
 
 BF_Processing_RT_Step
 ```
@@ -564,21 +538,14 @@ BF_Processing_RT_Step
 #### Prepare accuracy model data
 
 ```{r}
-mData_Processing_Accuracy <- Data_Processing %>%
-  mutate(
-    condition = factor(condition),
-    phase = ifelse(phase == "ST", 0, 1),
-    step = stepID - 1
-  ) %>%
+mData_Processing_Accuracy <- mData_Processing |>
   summarise(
-    score = sum(acc),
-    nRet = n(),
+    nCorrect = sum(acc),
+    nTrials = n(),
     .by = c(participant, phase, condition, step)
   )
 
-contrasts(mData_Processing_Accuracy$condition) <- bayestestR::contr.equalprior(n = 3)
-
-Formula_Processing_Accuracy <- score | trials(nRet) ~
+Formula_Processing_Accuracy <- nCorrect | trials(nTrials) ~
   1 + condition * phase * step +
   (1 + condition * phase * step | participant)
 
@@ -603,88 +570,71 @@ taskr::submit_task(
     chains = 8,
     iter = 10000,
     warmup = 2500,
-    cores = 4,
+    cores = 4, # Adjust to the number of available CPU cores
     backend = "cmdstanr",
     control = list(adapt_delta = 0.95, max_treedepth = 15),
     save_pars = save_pars(all = TRUE),
-    file = str_glue("{model_path}Model_{task}_Processing_Correct"),
+    file = str_glue("{model_path}Model_{task}_Processing_Accuracy"),
     file_refit = "on_change"
   ),
-  label = str_glue("Model_{task}_Processing_Correct"),
+  label = str_glue("Model_{task}_Processing_Accuracy"),
   output = "none"
 )
 
 ```
 
 #### Fit accuracy prior model
+
+Run this chunk after the accuracy model has finished.
+
 ```{r}
-
-# Run this block after the accuracy model task has completed.
 Model_Processing_Accuracy <- read_rds(
-  str_glue("{model_path}Model_{task}_Processing_Correct.rds")
+  str_glue("{model_path}Model_{task}_Processing_Accuracy.rds")
 )
 
-taskr::submit_task(
-  fun = unupdate,
-  args = list(model = Model_Processing_Accuracy),
-  label = str_glue("Prior_{task}_Processing_Correct"),
-  output = "all"
-)
-
-Model_Prior_Processing_Accuracy <- taskr::get_task_result(
-  max(taskr::get_task_overview(
-    label = str_glue("Prior_{task}_Processing_Correct")
-  )$id)
-)
+# Sample prior distributions to calculate BFs
+Model_Prior_Processing_Accuracy <- unupdate(Model_Processing_Accuracy)
 
 ```
 
 #### Compute accuracy Bayes factors
+
 ```{r}
 # Phase effect within each condition, averaged over step.
-BF_Processing_Accuracy_Phase <- tidy_bf_table(
+BF_Processing_Accuracy_Phase <- Model_Processing_Accuracy |>
   bf_pairwise(
-    Model_Processing_Accuracy,
-    Model_Prior_Processing_Accuracy,
+    prior = Model_Prior_Processing_Accuracy,
     specs = ~ phase | condition,
     cont_values = list(phase = c(0, 1))
-  )$bayesfactor,
-  task = task,
-  model = "Processing_Correct",
-  analysis = "phase_pairwise"
-)
+  ) |>
+  pluck("bayesfactor") |>
+  tidy_bf_table(task = task, model = "Processing_Accuracy", analysis = "phase_pairwise")
 
 BF_Processing_Accuracy_Phase
 
 # Condition effect within each phase, averaged over step.
-BF_Processing_Accuracy_Condition <- tidy_bf_table(
+BF_Processing_Accuracy_Condition <- Model_Processing_Accuracy |>
   bf_pairwise(
-    Model_Processing_Accuracy,
-    Model_Prior_Processing_Accuracy,
+    prior = Model_Prior_Processing_Accuracy,
     specs = ~ condition | phase,
     cont_values = list(phase = c(0, 1))
-  )$bayesfactor,
-  task = task,
-  model = "Processing_Correct",
-  analysis = "condition_pairwise"
-)
+  ) |>
+  pluck("bayesfactor") |>
+  tidy_bf_table(task = task, model = "Processing_Accuracy", analysis = "condition_pairwise")
 
 BF_Processing_Accuracy_Condition
 
 # Phase difference in step trends within each condition.
-BF_Processing_Accuracy_Step <- tidy_bf_table(
+BF_Processing_Accuracy_Step <- Model_Processing_Accuracy |>
   bf_emtrends(
-    Model_Processing_Accuracy,
-    Model_Prior_Processing_Accuracy,
+    prior = Model_Prior_Processing_Accuracy,
     specs = ~ phase | condition,
     var = "step",
     cont_values = list(phase = c(0, 1)),
     compare = TRUE
-  )$bayesfactor,
-  task = task,
-  model = "Processing_Correct",
-  analysis = "phase_difference_in_step_trend"
-)
+  ) |>
+  pluck("bayesfactor") |>
+  tidy_bf_table(task = task, model = "Processing_Accuracy", analysis = "phase_difference_in_step_trend")
 
 BF_Processing_Accuracy_Step
 ```
@@ -711,15 +661,16 @@ BF_Processing
 ### 4.2.1 Prepare memory model data
 
 ```{r}
-mData_Memory_Accuracy <- Data_Ret %>%
-  select(participant, condition, Correct) %>%
+mData_Memory_Accuracy <- Data_Ret |>
   summarise(
-    Resp = sum(Correct, na.rm = TRUE),
-    nResp = sum(!is.na(Correct)),
+    nCorrect = sum(Correct, na.rm = TRUE),
+    nTrials = sum(!is.na(Correct)),
     .by = c(participant, condition)
   )
 
-Formula_Memory_Accuracy <- Resp | trials(nResp) ~
+contrasts(mData_Memory_Accuracy$condition) <- bayestestR::contr.equalprior(n = 3)
+
+Formula_Memory_Accuracy <- nCorrect | trials(nTrials) ~
   1 + condition + (1 + condition | participant)
 
 Priors_Memory_Accuracy <- c(
@@ -742,36 +693,32 @@ taskr::submit_task(
     chains = 8,
     iter = 10000,
     warmup = 2500,
-    cores = 4,
+    cores = 4, # Adjust to the number of available CPU cores
     control = list(adapt_delta = 0.95, max_treedepth = 15),
     save_pars = save_pars(all = TRUE),
     sample_prior = "yes",
     backend = "cmdstanr",
-    file = str_glue("{model_path}Model_{task}_Memory_Correct"),
+    file = str_glue("{model_path}Model_{task}_Memory_Accuracy"),
     file_refit = "on_change"
   ),
-  label = str_glue("Model_{task}_Memory_Correct"),
+  label = str_glue("Model_{task}_Memory_Accuracy"),
   output = "none"
 )
 ```
 
 ### 4.2.3 Compute memory Bayes factors
 
+Run this chunk after the memory model has finished.
+
 ```{r}
-# Run this block after the memory model task has completed.
 Model_Memory_Accuracy <- read_rds(
-  str_glue("{model_path}Model_{task}_Memory_Correct.rds")
+  str_glue("{model_path}Model_{task}_Memory_Accuracy.rds")
 )
 
-BF_Memory_Accuracy <- tidy_bf_table(
-  bf_pairwise(
-    Model_Memory_Accuracy,
-    specs = ~ condition
-  )$bayesfactor,
-  task = task,
-  model = "Memory_Correct",
-  analysis = "condition_pairwise"
-)
+BF_Memory_Accuracy <- Model_Memory_Accuracy |>
+  bf_pairwise(specs = ~ condition) |>
+  pluck("bayesfactor") |>
+  tidy_bf_table(task = task, model = "Memory_Accuracy", analysis = "condition_pairwise")
 
 write_csv(BF_Memory_Accuracy, str_glue("{stats_path}BF_{task}_memory.csv"))
 

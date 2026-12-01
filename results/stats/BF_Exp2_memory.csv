@@ -1,4 +1,4 @@
 task,model,analysis,contrast,log_BF,BF
-Exp2,Memory_Correct,condition_pairwise,B - C2,-0.8802924535748342,0.4146616246725541
-Exp2,Memory_Correct,condition_pairwise,B - D,6.532776070190903,687.3035685143999
-Exp2,Memory_Correct,condition_pairwise,C2 - D,6.858380345563237,951.8241920902352
+Exp2,Memory_Accuracy,condition_pairwise,B - C2,-0.9734948718776821,0.3777605038442532
+Exp2,Memory_Accuracy,condition_pairwise,B - D,6.452474616427288,634.2699271464871
+Exp2,Memory_Accuracy,condition_pairwise,C2 - D,6.833690848570986,928.6118610697741

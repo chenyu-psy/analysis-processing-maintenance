@@ -6,47 +6,27 @@
 
 # ---- Bayes-factor tables ----
 
+#' Turn a Bayes-factor result into a labelled table.
+#'
+#' @param bf A Bayes-factor object, such as the output of
+#'   `bayestestR::bf_parameters()` or the `$bayesfactor` element of
+#'   `bf_emtrends()` and `smartr::bf_pairwise()`.
+#' @param task,model,analysis Labels added as the first three columns, so tables
+#'   from different models can be stacked and saved together.
+#' @return A tibble with the label columns, `parameter` (renamed from
+#'   `Parameter`), and a `BF` column computed from `log_BF`.
 tidy_bf_table <- function(bf, task, model, analysis) {
-  table <- bf %>%
-    as.data.frame() %>%
-    as_tibble() %>%
-    rename(parameter = any_of("Parameter")) %>%
+  bf |>
+    as.data.frame() |>
+    as_tibble() |>
+    rename(parameter = any_of("Parameter")) |>
     mutate(
       task = task,
       model = model,
       analysis = analysis,
       .before = 1
-    )
-
-  if ("log_BF" %in% names(table)) {
-    table <- table %>%
-      mutate(BF = exp(log_BF))
-  }
-
-  table
-}
-
-model_parameter_bf_table <- function(
-    model,
-    prior = NULL,
-    task,
-    model_label,
-    analysis = "parameter"
-) {
-  bf <- if (is.null(prior)) {
-    bayestestR::bf_parameters(model)
-  } else {
-    post_parameters <- insight::get_parameters(model, effects = "fixed")
-    prior_parameters <- insight::get_parameters(prior, effects = "fixed")
-    bayestestR::bf_parameters(post_parameters, prior_parameters)
-  }
-
-  tidy_bf_table(
-    bf,
-    task = task,
-    model = model_label,
-    analysis = analysis
-  )
+    ) |>
+    mutate(BF = exp(log_BF))
 }
 
 # ---- Bayes factors for trends ----
