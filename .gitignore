@@ -1,25 +1,20 @@
+# R and RStudio
 .Rproj.user
 .Rhistory
 .RData
 .Ruserdata
 
-# ignore the model files
+# Quarto render cache
+.quarto/
+**/*.quarto_ipynb
+
+# Raw data and the script that prepares it (not shared)
+raw_data/
+scripts/00_preparation.qmd
+
+# Fitted models (too large; created when the models are fitted)
 results/models
 
-# Quarto render output/cache
-.quarto/
-manuscript/.quarto/
-presentation/.quarto/
-**/*.quarto_ipynb
-manuscript/_output/
-manuscript/output/
-presentation/output/
-raw_data/
-.DS_Store
-.DS_store
+# Editor and system files
 .vscode/
-__pycache__/
-*.code-workspace
-
-# Raw-data preparation script (needs the unshared raw JATOS data)
-scripts/00_preparation.qmd
+.DS_Store
