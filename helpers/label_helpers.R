@@ -75,20 +75,3 @@ label_exp3_group <- function(group) {
     labels = c("No-Distractor Group", "Distractor Group")
   )
 }
-
-#' Convert cognitive-load model codes to readable facet labels.
-#'
-#' @param exp A vector of `exp` codes from the cognitive-load model in
-#'   `04_analysis_CL.qmd`, such as `"Exp1"`, `"Exp2"`, `"Exp3_noDist"`, or
-#'   `"Exp3_Dist"`.
-#' @return A factor with the Exp3 group labels from `label_exp3_group()` for
-#'   `"Exp3_noDist"` and `"Exp3_Dist"`, and `"none"` for the experiments without
-#'   groups, ordered as the no-distractor group, the distractor group, `"none"`.
-#' @details `"none"` matches the blank facet that Experiments 1 and 2 use, so
-#'   model predictions can be joined to the observed data of every panel.
-#' @examples
-#' label_cl_group(c("Exp1", "Exp3_noDist", "Exp3_Dist"))
-label_cl_group <- function(exp) {
-  group <- label_exp3_group(sub("^Exp3_", "", exp))
-  factor(ifelse(is.na(group), "none", as.character(group)), levels = c(levels(group), "none"))
-}

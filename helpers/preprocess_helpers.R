@@ -1,25 +1,7 @@
 #' Preprocessing helpers for processing experiment analyses.
 #'
-#' Data-cleaning helpers shared across experiments: phase recoding,
-#' participant exclusions, retrieval scoring, and RT cleaning.
-
-# ---- source protocol recoding ----
-
-#' Recode raw screen identifiers as canonical phase codes.
-#'
-#' @param screen_id A vector of raw `screenID` values.
-#' @return A character vector using `"ST"` for Single-task trials and `"CS"`
-#'   for Complex-span trials. Other values become `NA`.
-#' @examples
-#' recode_phase(c("processing", "memory-resp", "retrieval"))
-recode_phase <- function(screen_id) {
-  dplyr::recode_values(
-    as.character(screen_id),
-    "processing" ~ "ST",
-    "memory-resp" ~ "CS",
-    default = NA_character_
-  )
-}
+#' Data-cleaning helpers shared across experiments: participant exclusions,
+#' retrieval scoring, and RT cleaning.
 
 # ---- participant exclusions ----
 
@@ -46,10 +28,10 @@ recode_phase <- function(screen_id) {
 #' filter_low_perf(trial_perf, min_resp = 0.75, min_acc = 0.75, .by = "participant")
 filter_low_perf <- function(data, min_resp, min_acc, .by) {
   data |>
-    dplyr::mutate(responded = !is.na(response) & response != "NULL") |>
+    dplyr::mutate(responded = response != "NULL") |>
     dplyr::summarise(
       pResp = mean(responded),
-      pAcc = mean(as.logical(acc)[responded] %in% TRUE),
+      pAcc = mean(acc[responded]),
       .by = dplyr::all_of(.by)
     ) |>
     dplyr::filter(pResp < min_resp | pAcc < min_acc)

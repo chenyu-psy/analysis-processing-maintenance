@@ -82,10 +82,10 @@ plot_header <- function(label) {
 #' @param dodge Position dodge shared by the error bars and points.
 #' @return A ggplot object.
 plot_condition_phase <- function(data, colors, dodge) {
-  data %>%
+  data |>
     dplyr::mutate(
       point_fill = ifelse(phase == "Single-task", "Single-task", as.character(condition))
-    ) %>%
+    ) |>
     ggplot2::ggplot(ggplot2::aes(x = condition, y = mean, group = phase)) +
     ggplot2::geom_errorbar(
       ggplot2::aes(ymin = mean - ci, ymax = mean + ci),
@@ -141,10 +141,10 @@ plot_memory_load <- function(
     group_label = NULL
 ) {
   if (!is.null(group_label)) {
-    data <- data %>% dplyr::filter(group == group_label)
+    data <- data |> dplyr::filter(group == group_label)
   }
 
-  plot <- data %>%
+  plot <- data |>
     ggplot2::ggplot(ggplot2::aes(
       x = memory_load, y = mean, group = condition, fill = condition
     )) +
