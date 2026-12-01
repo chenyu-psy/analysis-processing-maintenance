@@ -126,7 +126,7 @@ mData_M3 <- Data_Ret %>%
   select(-group)
 ```
 
-# 3 M3 model
+# 3 Model fitting
 
 ## 3.1 Specify model formula
 
@@ -172,7 +172,7 @@ Formula_M3_Exp3 <- bmf(
 )
 ```
 
-## 3.2 Specify M3 model
+## 3.2 Specify response categories, links, and priors
 
 ```{r}
 Spec_M3 <- m3(
@@ -396,7 +396,7 @@ map(Results_M3, "fit") %>%
 
 # 4 Model results
 
-## 4.1 Extract posterior distributions
+## 4.1 Prepare posterior distributions for plotting
 
 `ra` and `rc` are transformed to proportions, and the outer 1% of each
 posterior is trimmed for plotting. Only sample and condition cells that were
@@ -440,7 +440,7 @@ Table_M3 <- Post_M3 %>%
   )
 ```
 
-## 4.2 Memory strength
+## 4.2 Plot memory strength
 
 Item memory (`a`) and binding memory (`c`) share a fixed y-axis range from 1 to
 4 so their strengths can be compared across panels.
@@ -473,7 +473,7 @@ Plot_M3_a <- plot_M3_strength("a", "a")
 Plot_M3_c <- plot_M3_strength("c", "c")
 ```
 
-## 4.3 Removal
+## 4.3 Plot removal
 
 Values of `ra` and `rc` near 0 indicate that distractors did not remain in
 working memory. Their prior is uniform between 0 and 1.
@@ -532,7 +532,7 @@ ggsave(
 )
 ```
 
-## 4.5 Posterior predictions
+## 4.5 Plot posterior predictions
 
 ```{r}
 Data_M3_Response <- mData_M3 %>%

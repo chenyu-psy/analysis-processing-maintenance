@@ -71,7 +71,7 @@ taskr::init_queue(max_slots = 1)
 
 # 2 Data preparation
 
-## 2.1 Load raw task and survey data
+## 2.1 Load source data
 
 Condition codes follow the manuscript notation: `B` = R, `C1` = J + R,
 `C2` = D-J + R, `D1` = E + J + R, and `D2` = E + D-J + R.
@@ -153,12 +153,11 @@ Data_Processing_ST <- Raw_data %>%
   filter(screenID == "processing", !participant %in% excluded_participants) %>%
   mutate(
     RT = rt / 1000,
-    trialID = as.numeric(str_remove(trialID, "P")),
-    ratio = pmin(leftSize / rightSize, rightSize / leftSize)
+    trialID = as.numeric(str_remove(trialID, "P"))
   ) %>%
   select(
     participant, group, blockID, trialID, condition, phase,
-    ratio, acc, RT
+    acc, RT
   )
 
 # Processing task data from the Complex-span phase
@@ -166,12 +165,11 @@ Data_Processing_CS <- Raw_data %>%
   filter(screenID == "memory-resp", !participant %in% excluded_participants) %>%
   mutate(
     RT = rt / 1000,
-    trialID = as.numeric(trialID),
-    ratio = pmin(leftSize / rightSize, rightSize / leftSize)
+    trialID = as.numeric(trialID)
   ) %>%
   select(
     participant, group, blockID, trialID, condition, phase,
-    ratio, acc, RT
+    acc, RT
   )
 
 Data_Processing <- bind_rows(
@@ -251,7 +249,7 @@ write_rds(Data_Load, str_glue("./data/processed/Data_{task}_load.rds"))
 
 # 3 Data visualization
 
-## 3.1 Processing-task condition, phase, and step effects
+## 3.1 Plot processing-task performance
 
 Each outcome has two panels. The left panel shows condition and phase effects
 averaged over steps. The right panel shows the phase difference at each step:
@@ -455,7 +453,7 @@ ggsave(
 
 ```
 
-## 3.2 Memory-task accuracy by condition
+## 3.2 Plot memory-task accuracy by condition
 
 ```{r}
 
@@ -490,49 +488,6 @@ ggsave(
   plot = Plot_Memory_Accuracy,
   width = 6,
   height = 4.5,
-  dpi = 300,
-  bg = "white"
-)
-
-```
-
-## 3.3 Size similarity and processing accuracy
-
-```{r}
-
-Plot_Similarity <- Data_Processing %>%
-  filter(condition != "B") %>%
-  mutate(bin = cut_interval(ratio, n = 5)) %>%
-  summarise(
-    acc = mean(acc, na.rm = TRUE),
-    .by = c(participant, phase, bin)
-  ) %>%
-  mutate(phase = label_phase(phase)) %>%
-  ggplot(aes(x = as.numeric(bin), y = acc, group = phase, color = phase, fill = phase)) +
-  geom_jitter(width = 0.1, alpha = 0.5) +
-  geom_smooth(method = "loess", se = TRUE) +
-  scale_color_manual(values = c("#FFBE7A", "#8FC0A9")) +
-  scale_fill_manual(values = c("#FFBE7A", "#8FC0A9")) +
-  coord_cartesian(ylim = c(0, 1)) +
-  scale_x_continuous(
-    breaks = 1:5,
-    labels = c("0 - 0.2", "0.2 - 0.4", "0.4 - 0.6", "0.6 - 0.8", "0.8 - 1.0")
-  ) +
-  labs(
-    x = "Ratio",
-    y = "Accuracy",
-    fill = "Phase",
-    color = "Phase"
-  )
-
-Plot_Similarity
-
-ggsave(
-  path = figure_path,
-  filename = str_glue("Plot_{task}_similarity.png"),
-  plot = Plot_Similarity,
-  width = 6,
-  height = 4,
   dpi = 300,
   bg = "white"
 )

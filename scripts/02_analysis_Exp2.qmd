@@ -71,7 +71,7 @@ taskr::init_queue(max_slots = 1)
 
 # 2 Data preparation
 
-## 2.1 Load raw task and survey data
+## 2.1 Load source data
 
 Condition codes follow the manuscript notation: `B` = R, `C2` = D-J + R,
 and `D` = E + J + R.
@@ -244,7 +244,7 @@ write_rds(Data_Load, str_glue("./data/processed/Data_{task}_load.rds"))
 
 # 3 Data visualization
 
-## 3.1 Processing-task condition, phase, and step effects
+## 3.1 Plot processing-task performance
 
 Each outcome has two panels. The left panel shows condition and phase effects
 averaged over steps. The right panel shows the phase difference at each step:
@@ -393,7 +393,7 @@ ggsave(
 
 ```
 
-## 3.2 Memory-task accuracy by condition
+## 3.2 Plot memory-task accuracy by condition
 
 ```{r}
 
@@ -705,6 +705,8 @@ mData_Memory_Accuracy <- Data_Ret %>%
     nTrials = sum(!is.na(Correct)),
     .by = c(participant, condition)
   )
+
+contrasts(mData_Memory_Accuracy$condition) <- bayestestR::contr.equalprior(n = 3)
 
 Formula_Memory_Accuracy <- nCorrect | trials(nTrials) ~
   1 + condition + (1 + condition | participant)

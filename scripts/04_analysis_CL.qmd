@@ -89,7 +89,7 @@ Data_Memory_Exp3 <- Raw_memory_Exp3 %>%
   )
 ```
 
-## 2.3 Visualize memory performance
+## 2.3 Plot memory performance
 
 ### 2.3.1 Experiment 1
 
@@ -208,7 +208,7 @@ Raw_load_Exp2 <- read_rds("./data/processed/Data_Exp2_load.rds")
 Raw_load_Exp3 <- read_rds("./data/processed/Data_Exp3_load.rds")
 ```
 
-## 3.2 Summarize observed data
+## 3.2 Summarize observed cognitive load and memory accuracy
 
 ```{r}
 # Experiment 1
@@ -315,7 +315,7 @@ Beta_CL <- fixef(Model_CL) %>%
   )
 ```
 
-## 3.6 Visualize cognitive-load results
+## 3.6 Plot cognitive-load results
 
 ### 3.6.1 Experiment 1
 

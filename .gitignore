@@ -20,3 +20,6 @@ raw_data/
 .vscode/
 __pycache__/
 *.code-workspace
+
+# Raw-data preparation script (needs the unshared raw JATOS data)
+scripts/00_preparation.qmd
